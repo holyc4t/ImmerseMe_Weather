@@ -200,10 +200,10 @@ test("Degrees: rounded, no unit, no minus zero, Fahrenheit", function()
 	eq(ns.Degrees(-17.9, true), "0°")
 end)
 
-test("CanSwitchStyle: never to a style with nothing on screen", function()
-	eq(ns.CanSwitchStyle("text", true, true), true)
-	eq(ns.CanSwitchStyle("text", true, false), false)   -- orb hidden: the number would have nowhere to go
-	eq(ns.CanSwitchStyle("orb", true, true), true)
-	eq(ns.CanSwitchStyle("orb", false, true), false)    -- readout hidden: the switch would change nothing visible
-	eq(ns.CanSwitchStyle("text", false, true), false)
+test("NextStyle: text, orb, off, around; stays on text while the orb is hidden", function()
+	eq(ns.NextStyle("text", true), "orb")
+	eq(ns.NextStyle("orb", true), "off")
+	eq(ns.NextStyle("off", true), "text")
+	eq(ns.NextStyle("text", false), "text")   -- nowhere to click back from orb / off
+	eq(ns.NextStyle("off", false), "text")
 end)

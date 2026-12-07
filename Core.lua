@@ -265,10 +265,11 @@ function ns.Degrees(c, fahrenheit)
 	return ("%d°"):format(n)
 end
 
--- Whether Shift-click may switch the readout style: only when the style it would switch to has
--- somewhere to show (the orb style needs the orb), and only while the readout is shown at all.
-function ns.CanSwitchStyle(style, showReadout, showOrb)
-	if not showReadout then return false end
-	if style == "text" then return showOrb and true or false end
-	return true
+-- The readout style Shift-click switches to: text -> orb (just the temperature, beside the sky
+-- orb) -> off (only the orb) -> text. With the orb hidden, orb and off would leave nothing on
+-- screen to click back, so it stays on text.
+local NEXT_STYLE = { text = "orb", orb = "off", off = "text" }
+function ns.NextStyle(style, showOrb)
+	if not showOrb then return "text" end
+	return NEXT_STYLE[style] or "text"
 end

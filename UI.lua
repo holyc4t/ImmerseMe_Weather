@@ -4,18 +4,16 @@ local ADDON, ns = ...
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 local MEDIA = ns.MEDIA
 local db
-local ToggleStyle   -- defined with the settings, used by the click handlers
+local CycleStyle    -- defined with the settings, used by the click handlers
 
 local DEFAULTS = {
 	fahrenheit  = false,    -- temperature unit
 	mph         = false,    -- wind unit
 	localTime   = false,    -- false = realm time (matches the in-game sky), true = your PC clock
-	showReadout = true,
-	style       = "text",   -- text: the readout beside the minimap | orb: just the temperature, inside the sky orb
+	style       = "text",   -- text: the readout beside the minimap | orb: just the temperature, beside the sky orb | off
 	showOrb     = true,
 	tempIcon    = true,     -- thermometer / snowflake next to the temperature
 	useStock    = true,     -- draw the sky on the stock day/night icon instead of a separate orb
-	locked      = false,    -- when unlocked, Shift-drag moves the orb
 	fontSize    = 11,
 	gap         = 10,       -- distance between the readout and the minimap edge
 	arc         = "low",    -- where the readout sits on the minimap's left edge: high | middle | low
@@ -277,11 +275,12 @@ local function ShowTooltip(owner, anchor)
 	end
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine(w.flavor, 0.85, 0.8, 0.65, true)
-	if ns.CanSwitchStyle(db.style, db.showReadout, db.showOrb) then
-		GameTooltip:AddLine(db.style == "orb" and "Shift-click: show the readout"
-			or "Shift-click: temperature in the orb", 0.5, 0.5, 0.5)
+	local nextStyle = ns.NextStyle(db.style, db.showOrb)
+	if nextStyle ~= db.style then
+		GameTooltip:AddLine(nextStyle == "orb" and "Shift-click: just the temperature"
+			or nextStyle == "off" and "Shift-click: hide the temperature"
+			or "Shift-click: show the readout", 0.5, 0.5, 0.5)
 	end
-	if owner.isOrb and not db.locked then GameTooltip:AddLine("Shift-drag to move", 0.5, 0.5, 0.5) end
 	GameTooltip:Show()
 end
 
@@ -296,7 +295,6 @@ local orb = CreateFrame("Button", "ImmerseMeWeatherOrb", Minimap)
 orb:SetSize(31, 31)
 orb:SetFrameStrata("MEDIUM")
 orb:SetFrameLevel(Minimap:GetFrameLevel() + 10)
-orb.isOrb = true
 local skinned       -- the stock day/night frame the orb is drawn on, if any
 local stockArt, stockRing   -- its sun/moon art and gold ring textures
 
@@ -329,37 +327,35 @@ orb.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 orb.border:SetSize(50, 50)
 orb.border:SetPoint("TOPLEFT")
 
--- The temperature, in the "orb" style: small and outlined along the bottom of the sky, like
--- a stack count, on its own frame so it draws over the weather and the falling rain.
+-- The temperature, in the "orb" style: on the minimap's top edge, just left of the sky orb,
+-- like a label for it. Hover it for the tooltip, as with the orb.
 local orbFont = CreateFont("ImmerseMeWeatherOrbFont")
-orb.label = CreateFrame("Frame", nil, orb)
-orb.label:SetAllPoints(orb.window)
+orb.label = CreateFrame("Button", nil, orb)
 orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
 orb.temp:SetFontObject(orbFont)
+orb.temp:SetPoint("RIGHT")
+orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
+orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 local function LayoutOrbTemp()
 	local W = orb.window:GetWidth() or ORB_ICON
-	orbFont:SetFont(STANDARD_TEXT_FONT, max(8, floor(W * 0.4 + 0.5)), "OUTLINE")
-	-- inside the sky, clear of the gold ring at the bottom
-	orb.temp:ClearAllPoints()
-	orb.temp:SetPoint("BOTTOM", orb.window, "BOTTOM", 0, floor(W * 0.12 + 0.5))
+	orbFont:SetFont(STANDARD_TEXT_FONT, db.fontSize, "OUTLINE")
 	orbFont:SetShadowOffset(1, -1)
 	orbFont:SetShadowColor(0, 0, 0, 0.8)
-	orb.label:SetFrameLevel(orb:GetFrameLevel() + 5)
+	orb.label:SetHeight(db.fontSize + 4)
+	orb.label:ClearAllPoints()
+	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
+	orb.label:SetPoint("RIGHT", orb.window, "LEFT", -floor(W * 0.3 + 0.5), 0)
 end
 
 orb:SetScript("OnEnter", function(self) ShowTooltip(self, "ANCHOR_BOTTOMLEFT") end)
 orb:SetScript("OnLeave", function() GameTooltip:Hide() end)
--- Shift-click switches the readout style. A Shift-drag that moved the orb is not a click.
+-- Shift-click on the orb or the temperature beside it switches the readout style.
+local function ShiftClick() if IsShiftKeyDown() and CycleStyle then CycleStyle() end end
 orb:RegisterForClicks("LeftButtonUp")
-orb:SetScript("OnMouseDown", function(self) self.downAt = { GetCursorPosition() } end)
-orb:SetScript("OnClick", function(self)
-	local x, y = GetCursorPosition()
-	local d = self.downAt
-	self.downAt = nil
-	if d and (math.abs(x - d[1]) > 4 or math.abs(y - d[2]) > 4) then return end
-	if IsShiftKeyDown() and ToggleStyle and ns.CanSwitchStyle(db.style, db.showReadout, db.showOrb) then ToggleStyle() end
-end)
+orb:SetScript("OnClick", ShiftClick)
+orb.label:RegisterForClicks("LeftButtonUp")
+orb.label:SetScript("OnClick", ShiftClick)
 
 -- Places the sun / moon on its arc: f = 0 rising (low left), 0.5 highest, 1 setting (low right).
 -- The drift is kept small so the body stays big and readable, like the stock icon.
@@ -609,8 +605,7 @@ local function NewRow()
 	row:SetScript("OnEnter", function(self) ShowTooltip(self) end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	row:SetScript("OnMouseUp", function(_, button)
-		if button == "LeftButton" and IsShiftKeyDown() and ToggleStyle
-			and ns.CanSwitchStyle(db.style, db.showReadout, db.showOrb) then ToggleStyle() end
+		if button == "LeftButton" and IsShiftKeyDown() and CycleStyle then CycleStyle() end
 	end)
 	rows[#rows + 1] = row
 	return row
@@ -672,6 +667,7 @@ local function Render()
 	tempRow.text:SetTextColor(TempColor(t))
 	orb.temp:SetText(ns.Degrees(t, db.fahrenheit))
 	orb.temp:SetTextColor(TempColor(t))
+	orb.label:SetWidth(max(1, orb.temp:GetStringWidth()))
 	if db.tempIcon then
 		-- the badge follows the counting value, keeping the wind-chill / humidity offset
 		tempRow.icon:SetTexture(MEDIA .. "temp_" .. TempBadge(w.feels + (t - w.temp)))
@@ -723,38 +719,6 @@ local function UpdateReadout(w)
 		counter:Show()
 	end
 	Render()
-end
-
----------------------------------------------------------------------------
--- Dragging / position persistence (orb)
----------------------------------------------------------------------------
-local function MakeMovable(frame, key)
-	frame:SetMovable(true)
-	frame:SetClampedToScreen(true)
-	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", function(self)
-		if not db.locked and not skinned and IsShiftKeyDown() then
-			self.moving = true
-			self:StartMoving()
-		end
-	end)
-	frame:SetScript("OnDragStop", function(self)
-		if not self.moving then return end     -- a plain drag moved nothing: nothing to save
-		self.moving = nil
-		self:StopMovingOrSizing()
-		local point, _, relPoint, x, y = self:GetPoint(1)
-		db[key] = { point, relPoint, x, y }
-	end)
-end
-
-local function RestorePosition(frame, key, default)
-	frame:ClearAllPoints()
-	local p = db[key]
-	if p then
-		frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-	else
-		default(frame)
-	end
 end
 
 ---------------------------------------------------------------------------
@@ -904,7 +868,8 @@ function PlaceOrb()
 		Skin(f, art, ring)
 	else
 		Unskin()
-		RestorePosition(orb, "orbPos", DefaultOrbPosition)
+		orb:ClearAllPoints()
+		DefaultOrbPosition(orb)
 	end
 	LayoutOrbTemp()
 	orb:SetShown(db.showOrb)
@@ -921,8 +886,8 @@ end
 
 local function ApplySettings()
 	PlaceOrb()
-	readout:SetShown(db.showReadout and db.style == "text")
-	orb.label:SetShown(db.showReadout and db.style == "orb")
+	readout:SetShown(db.style == "text")
+	orb.label:SetShown(db.style == "orb")
 	LayoutReadout()
 	ApplyHidden()
 	SafeRefresh()
@@ -931,7 +896,7 @@ end
 local function SetStyle(style)
 	db.style = style
 	ApplySettings()
-	-- the tooltip's hint now says the opposite; a tooltip on a text line that just hid goes away
+	-- the tooltip's hint now names the next style; a tooltip on a text line that just hid goes away
 	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
 	if owner and owner:GetParent() == readout then
 		if db.style == "text" then ShowTooltip(owner) else GameTooltip:Hide() end
@@ -940,8 +905,8 @@ local function SetStyle(style)
 	end
 end
 
-function ToggleStyle()
-	SetStyle(db.style == "orb" and "text" or "orb")
+function CycleStyle()
+	SetStyle(ns.NextStyle(db.style, db.showOrb))
 end
 
 ---------------------------------------------------------------------------
@@ -969,8 +934,9 @@ events:SetScript("OnEvent", function(_, event, arg1, _, spellID)
 			if db[k] == nil then db[k] = v end
 		end
 		db.stockFrame = nil   -- test builds stored a frame picked by mouse
-		if db.style ~= "text" and db.style ~= "orb" then db.style = DEFAULTS.style end
-		MakeMovable(orb, "orbPos")
+		if db.showReadout == false then db.style = "off" end      -- 1.0 hid the readout with this
+		if db.style ~= "text" and db.style ~= "orb" and db.style ~= "off" then db.style = DEFAULTS.style end
+		db.showReadout, db.locked, db.orbPos = nil, nil, nil       -- 1.0 settings that are gone
 		Minimap:HookScript("OnSizeChanged", function() if db then LayoutReadout() end end)
 		ApplySettings()
 		C_Timer.NewTicker(5, SafeRefresh)
@@ -1042,8 +1008,9 @@ local HELP = {
 	"/imw c | f - Celsius / Fahrenheit",
 	"/imw kmh | mph - wind unit",
 	"/imw time realm | local - which clock drives day and night",
-	"/imw readout | orb - show or hide the minimap readout / sky orb",
-	"/imw style text | orb - the readout as text beside the minimap, or just the temperature inside the sky orb (Shift-click either to switch)",
+	"/imw style text | orb | off - the readout beside the minimap, just the temperature beside the sky orb, or nothing but the orb (Shift-click the orb to switch)",
+	"/imw readout - hide or show the readout",
+	"/imw orb - hide or show the sky orb",
 	"/imw icon - toggle the warm / cold badge next to the temperature",
 	"/imw arc high | middle | low - where the readout sits on the minimap edge",
 	"/imw gap <0-40> - distance between the readout and the minimap",
@@ -1053,7 +1020,6 @@ local HELP = {
 	"/imw fire | forge - you're standing by a fire or a forge; it's remembered, so next time it's automatic",
 	"/imw forget - forget the remembered fire where you stand",
 	"/imw spots - list the fires you've discovered (to share them)",
-	"/imw lock | unlock - Shift-drag moves the orb while unlocked (when it has its own spot)",
 	"/imw hide <FrameName> | unhide <FrameName> - hide a stock frame (find its name with /fstack)",
 	"/imw reset - restore default layout",
 }
@@ -1155,15 +1121,20 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 	elseif cmd == "time" then
 		db.localTime = (arg:lower() == "local")
 		Print("Day and night now follow " .. (db.localTime and "your local clock." or "realm time."))
-	elseif cmd == "readout" or cmd == "panel" then db.showReadout = not db.showReadout
-	elseif cmd == "orb" then db.showOrb = not db.showOrb
+	elseif cmd == "readout" or cmd == "panel" then
+		SetStyle(db.style == "off" and "text" or "off")
+		return
+	elseif cmd == "orb" then
+		db.showOrb = not db.showOrb
+		if not db.showOrb and db.style ~= "text" then Print("The temperature goes with the orb: /imw style text brings the readout back.") end
 	elseif cmd == "style" then
 		arg = arg:lower()
-		if arg ~= "" and arg ~= "text" and arg ~= "orb" then Print("Usage: /imw style text | orb") return end
-		SetStyle(arg ~= "" and arg or (db.style == "orb" and "text" or "orb"))
-		Print(db.style == "orb" and "The temperature now shows inside the sky orb." or "The readout is back beside the minimap.")
-		if db.style == "orb" and not db.showOrb then Print("The sky orb is hidden: /imw orb shows it.") end
-		if not db.showReadout then Print("The readout is hidden: /imw readout shows it.") end
+		if arg ~= "" and arg ~= "text" and arg ~= "orb" and arg ~= "off" then Print("Usage: /imw style text | orb | off") return end
+		SetStyle(arg ~= "" and arg or ns.NextStyle(db.style, true))
+		Print(db.style == "orb" and "Just the temperature, beside the sky orb."
+			or db.style == "off" and "The readout is hidden: hover the sky orb for the weather."
+			or "The readout is back beside the minimap.")
+		if db.style ~= "text" and not db.showOrb then Print("The sky orb is hidden: /imw orb shows it.") end
 		return
 	elseif cmd == "icon" then db.tempIcon = not db.tempIcon
 	elseif cmd == "arc" then
@@ -1182,7 +1153,7 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 		elseif arg == "off" then db.useStock = false
 		else db.useStock = not db.useStock end
 		Print(db.useStock and "The sky is drawn on the stock day/night icon."
-			or "The orb now has its own spot; the stock day/night icon is back. Shift-drag moves it.")
+			or "The orb now has its own spot; the stock day/night icon is back.")
 	elseif cmd == "fire" or cmd == "forge" then
 		local kind = cmd == "forge" and "forge" or "hearth"
 		if fire and fire.kind == kind then
@@ -1215,8 +1186,6 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 			print(("{ %.1f, %.1f, %d, \"%s\" },"):format(s[1], s[2], s[3], s[4]))
 		end
 		return
-	elseif cmd == "lock" then db.locked = true; Print("Locked.")
-	elseif cmd == "unlock" then db.locked = false; Print("Unlocked. Shift-drag the orb to move it.")
 	elseif cmd == "hide" or cmd == "unhide" then
 		if arg == "" then Print("Usage: /imw " .. cmd .. " FrameName  (hover the frame with /fstack to find its name)") return end
 		if cmd == "hide" then
@@ -1229,7 +1198,7 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 			Print("No longer hiding " .. arg .. ".")
 		end
 	elseif cmd == "reset" then
-		db.orbPos, db.gap, db.fontSize, db.arc, db.yOffset = nil, DEFAULTS.gap, DEFAULTS.fontSize, DEFAULTS.arc, 0
+		db.gap, db.fontSize, db.arc, db.yOffset = DEFAULTS.gap, DEFAULTS.fontSize, DEFAULTS.arc, 0
 		Print("Layout reset.")
 	else
 		Print("Unknown command. Try /imw help")
