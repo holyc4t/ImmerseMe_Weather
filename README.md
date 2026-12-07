@@ -37,10 +37,13 @@ pressure. Hover either one for the full picture.
 | `/imw emote` | Describe the weather to the people around you |
 | `/imw c` / `/imw f` | Celsius or Fahrenheit |
 | `/imw kmh` / `/imw mph` | Wind speed unit |
+| `/imw style orb` | Just the temperature, beside the sky orb |
+| `/imw style off` | No readout: hover the sky orb for the weather |
 | `/imw fire` | You're by a fire: warm up (it's remembered next time) |
 | `/imw help` | Every other command |
 
-`/weather` works too.
+`/weather` works too. Shift-click the sky orb to switch between the full readout, just the
+temperature, and nothing.
 
 ## Good to know
 
