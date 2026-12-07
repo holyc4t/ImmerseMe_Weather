@@ -256,3 +256,11 @@ function ns.Outlook(zone, t, hour, opts, hoursAhead)
 	local w = ns.Simulate(zone, t + hoursAhead * 3600, (hour + hoursAhead) % 24, ahead)
 	return w.label, w.phase
 end
+
+-- A temperature as a bare number of degrees, for the sky orb ("10°"); the tooltip carries the unit.
+function ns.Degrees(c, fahrenheit)
+	if fahrenheit then c = c * 9 / 5 + 32 end
+	local n = math.floor(c + 0.5)
+	if n == 0 then n = 0 end      -- never "-0°"
+	return ("%d°"):format(n)
+end
