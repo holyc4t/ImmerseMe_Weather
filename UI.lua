@@ -277,7 +277,7 @@ local function ShowTooltip(owner, anchor)
 	end
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine(w.flavor, 0.85, 0.8, 0.65, true)
-	if db.showReadout then
+	if ns.CanSwitchStyle(db.style, db.showReadout, db.showOrb) then
 		GameTooltip:AddLine(db.style == "orb" and "Shift-click: show the readout"
 			or "Shift-click: temperature in the orb", 0.5, 0.5, 0.5)
 	end
@@ -336,11 +336,13 @@ orb.label = CreateFrame("Frame", nil, orb)
 orb.label:SetAllPoints(orb.window)
 orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
 orb.temp:SetFontObject(orbFont)
-orb.temp:SetPoint("BOTTOM", orb.window, "BOTTOM", 0, -1)
 
 local function LayoutOrbTemp()
 	local W = orb.window:GetWidth() or ORB_ICON
-	orbFont:SetFont(STANDARD_TEXT_FONT, max(8, floor(W * 0.45 + 0.5)), "OUTLINE")
+	orbFont:SetFont(STANDARD_TEXT_FONT, max(8, floor(W * 0.4 + 0.5)), "OUTLINE")
+	-- inside the sky, clear of the gold ring at the bottom
+	orb.temp:ClearAllPoints()
+	orb.temp:SetPoint("BOTTOM", orb.window, "BOTTOM", 0, floor(W * 0.12 + 0.5))
 	orbFont:SetShadowOffset(1, -1)
 	orbFont:SetShadowColor(0, 0, 0, 0.8)
 	orb.label:SetFrameLevel(orb:GetFrameLevel() + 5)
@@ -356,7 +358,7 @@ orb:SetScript("OnClick", function(self)
 	local d = self.downAt
 	self.downAt = nil
 	if d and (math.abs(x - d[1]) > 4 or math.abs(y - d[2]) > 4) then return end
-	if IsShiftKeyDown() and ToggleStyle then ToggleStyle() end
+	if IsShiftKeyDown() and ToggleStyle and ns.CanSwitchStyle(db.style, db.showReadout, db.showOrb) then ToggleStyle() end
 end)
 
 -- Places the sun / moon on its arc: f = 0 rising (low left), 0.5 highest, 1 setting (low right).
@@ -607,7 +609,8 @@ local function NewRow()
 	row:SetScript("OnEnter", function(self) ShowTooltip(self) end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	row:SetScript("OnMouseUp", function(_, button)
-		if button == "LeftButton" and IsShiftKeyDown() and ToggleStyle then ToggleStyle() end
+		if button == "LeftButton" and IsShiftKeyDown() and ToggleStyle
+			and ns.CanSwitchStyle(db.style, db.showReadout, db.showOrb) then ToggleStyle() end
 	end)
 	rows[#rows + 1] = row
 	return row

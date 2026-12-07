@@ -264,3 +264,11 @@ function ns.Degrees(c, fahrenheit)
 	if n == 0 then n = 0 end      -- never "-0°"
 	return ("%d°"):format(n)
 end
+
+-- Whether Shift-click may switch the readout style: only when the style it would switch to has
+-- somewhere to show (the orb style needs the orb), and only while the readout is shown at all.
+function ns.CanSwitchStyle(style, showReadout, showOrb)
+	if not showReadout then return false end
+	if style == "text" then return showOrb and true or false end
+	return true
+end
