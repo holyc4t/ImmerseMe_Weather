@@ -333,7 +333,9 @@ local orbFont = CreateFont("ImmerseMeWeatherOrbFont")
 orb.label = CreateFrame("Button", nil, orb)
 orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
 orb.temp:SetFontObject(orbFont)
-orb.temp:SetPoint("LEFT")
+orb.temp:SetPoint("RIGHT")
+orb.icon = orb.label:CreateTexture(nil, "OVERLAY")     -- the warm / cold thermometer, as in the readout
+orb.icon:SetPoint("LEFT")
 orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
 orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -343,6 +345,7 @@ local function LayoutOrbTemp()
 	orbFont:SetShadowOffset(1, -1)
 	orbFont:SetShadowColor(0, 0, 0, 0.8)
 	orb.label:SetHeight(db.fontSize + 4)
+	orb.icon:SetSize(db.fontSize + 4, db.fontSize + 4)
 	orb.label:ClearAllPoints()
 	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
 	orb.label:SetPoint("LEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), 0)
@@ -665,12 +668,21 @@ local function Render()
 	local t = shown.temp
 	tempRow.text:SetText(FormatTemp(t))
 	tempRow.text:SetTextColor(TempColor(t))
+	-- the badge follows the counting value, keeping the wind-chill / humidity offset
+	local badge = MEDIA .. "temp_" .. TempBadge(w.feels + (t - w.temp))
 	orb.temp:SetText(ns.Degrees(t, db.fahrenheit))
 	orb.temp:SetTextColor(TempColor(t))
-	orb.label:SetWidth(max(1, orb.temp:GetStringWidth()))
+	local width = orb.temp:GetStringWidth()
 	if db.tempIcon then
-		-- the badge follows the counting value, keeping the wind-chill / humidity offset
-		tempRow.icon:SetTexture(MEDIA .. "temp_" .. TempBadge(w.feels + (t - w.temp)))
+		orb.icon:SetTexture(badge)
+		orb.icon:Show()
+		width = width + orb.icon:GetWidth() + 1
+	else
+		orb.icon:Hide()
+	end
+	orb.label:SetWidth(max(1, width))
+	if db.tempIcon then
+		tempRow.icon:SetTexture(badge)
 		tempRow.icon:Show()
 	else
 		tempRow.icon:Hide()
