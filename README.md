@@ -37,6 +37,8 @@ pressure. Hover either one for the full picture.
 | `/imw emote` | Describe the weather to the people around you |
 | `/imw c` / `/imw f` | Celsius or Fahrenheit |
 | `/imw kmh` / `/imw mph` | Wind speed unit |
+| `/imw style orb` | Just the temperature, inside the sky orb (Shift-click the orb or the text to switch) |
+| `/imw readout` | Hide or show the readout |
 | `/imw fire` | You're by a fire: warm up (it's remembered next time) |
 | `/imw help` | Every other command |
 

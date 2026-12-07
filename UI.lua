@@ -4,12 +4,14 @@ local ADDON, ns = ...
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 local MEDIA = ns.MEDIA
 local db
+local ToggleStyle   -- defined with the settings, used by the click handlers
 
 local DEFAULTS = {
 	fahrenheit  = false,    -- temperature unit
 	mph         = false,    -- wind unit
 	localTime   = false,    -- false = realm time (matches the in-game sky), true = your PC clock
 	showReadout = true,
+	style       = "text",   -- text: the readout beside the minimap | orb: just the temperature, inside the sky orb
 	showOrb     = true,
 	tempIcon    = true,     -- thermometer / snowflake next to the temperature
 	useStock    = true,     -- draw the sky on the stock day/night icon instead of a separate orb
@@ -275,6 +277,10 @@ local function ShowTooltip(owner, anchor)
 	end
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine(w.flavor, 0.85, 0.8, 0.65, true)
+	if db.showReadout then
+		GameTooltip:AddLine(db.style == "orb" and "Shift-click: show the readout"
+			or "Shift-click: temperature in the orb", 0.5, 0.5, 0.5)
+	end
 	if owner.isOrb and not db.locked then GameTooltip:AddLine("Shift-drag to move", 0.5, 0.5, 0.5) end
 	GameTooltip:Show()
 end
@@ -323,8 +329,35 @@ orb.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 orb.border:SetSize(50, 50)
 orb.border:SetPoint("TOPLEFT")
 
+-- The temperature, in the "orb" style: small and outlined along the bottom of the sky, like
+-- a stack count, on its own frame so it draws over the weather and the falling rain.
+local orbFont = CreateFont("ImmerseMeWeatherOrbFont")
+orb.label = CreateFrame("Frame", nil, orb)
+orb.label:SetAllPoints(orb.window)
+orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
+orb.temp:SetFontObject(orbFont)
+orb.temp:SetPoint("BOTTOM", orb.window, "BOTTOM", 0, -1)
+
+local function LayoutOrbTemp()
+	local W = orb.window:GetWidth() or ORB_ICON
+	orbFont:SetFont(STANDARD_TEXT_FONT, max(8, floor(W * 0.45 + 0.5)), "OUTLINE")
+	orbFont:SetShadowOffset(1, -1)
+	orbFont:SetShadowColor(0, 0, 0, 0.8)
+	orb.label:SetFrameLevel(orb:GetFrameLevel() + 5)
+end
+
 orb:SetScript("OnEnter", function(self) ShowTooltip(self, "ANCHOR_BOTTOMLEFT") end)
 orb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+-- Shift-click switches the readout style. A Shift-drag that moved the orb is not a click.
+orb:RegisterForClicks("LeftButtonUp")
+orb:SetScript("OnMouseDown", function(self) self.downAt = { GetCursorPosition() } end)
+orb:SetScript("OnClick", function(self)
+	local x, y = GetCursorPosition()
+	local d = self.downAt
+	self.downAt = nil
+	if d and (math.abs(x - d[1]) > 4 or math.abs(y - d[2]) > 4) then return end
+	if IsShiftKeyDown() and ToggleStyle then ToggleStyle() end
+end)
 
 -- Places the sun / moon on its arc: f = 0 rising (low left), 0.5 highest, 1 setting (low right).
 -- The drift is kept small so the body stays big and readable, like the stock icon.
@@ -573,6 +606,9 @@ local function NewRow()
 	row.text:SetJustifyH("RIGHT")
 	row:SetScript("OnEnter", function(self) ShowTooltip(self) end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row:SetScript("OnMouseUp", function(_, button)
+		if button == "LeftButton" and IsShiftKeyDown() and ToggleStyle then ToggleStyle() end
+	end)
 	rows[#rows + 1] = row
 	return row
 end
@@ -631,6 +667,8 @@ local function Render()
 	local t = shown.temp
 	tempRow.text:SetText(FormatTemp(t))
 	tempRow.text:SetTextColor(TempColor(t))
+	orb.temp:SetText(ns.Degrees(t, db.fahrenheit))
+	orb.temp:SetTextColor(TempColor(t))
 	if db.tempIcon then
 		-- the badge follows the counting value, keeping the wind-chill / humidity offset
 		tempRow.icon:SetTexture(MEDIA .. "temp_" .. TempBadge(w.feels + (t - w.temp)))
@@ -865,6 +903,7 @@ function PlaceOrb()
 		Unskin()
 		RestorePosition(orb, "orbPos", DefaultOrbPosition)
 	end
+	LayoutOrbTemp()
 	orb:SetShown(db.showOrb)
 end
 
@@ -879,10 +918,27 @@ end
 
 local function ApplySettings()
 	PlaceOrb()
-	readout:SetShown(db.showReadout)
+	readout:SetShown(db.showReadout and db.style == "text")
+	orb.label:SetShown(db.showReadout and db.style == "orb")
 	LayoutReadout()
 	ApplyHidden()
 	SafeRefresh()
+end
+
+local function SetStyle(style)
+	db.style = style
+	ApplySettings()
+	-- the tooltip's hint now says the opposite; a tooltip on a text line that just hid goes away
+	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+	if owner and owner:GetParent() == readout then
+		if db.style == "text" then ShowTooltip(owner) else GameTooltip:Hide() end
+	elseif owner and (owner == orb or (skinned and owner == skinned)) then
+		ShowTooltip(owner, "ANCHOR_BOTTOMLEFT")
+	end
+end
+
+function ToggleStyle()
+	SetStyle(db.style == "orb" and "text" or "orb")
 end
 
 ---------------------------------------------------------------------------
@@ -910,6 +966,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, spellID)
 			if db[k] == nil then db[k] = v end
 		end
 		db.stockFrame = nil   -- test builds stored a frame picked by mouse
+		if db.style ~= "text" and db.style ~= "orb" then db.style = DEFAULTS.style end
 		MakeMovable(orb, "orbPos")
 		Minimap:HookScript("OnSizeChanged", function() if db then LayoutReadout() end end)
 		ApplySettings()
@@ -983,6 +1040,7 @@ local HELP = {
 	"/imw kmh | mph - wind unit",
 	"/imw time realm | local - which clock drives day and night",
 	"/imw readout | orb - show or hide the minimap readout / sky orb",
+	"/imw style text | orb - the readout as text beside the minimap, or just the temperature inside the sky orb (Shift-click either to switch)",
 	"/imw icon - toggle the warm / cold badge next to the temperature",
 	"/imw arc high | middle | low - where the readout sits on the minimap edge",
 	"/imw gap <0-40> - distance between the readout and the minimap",
@@ -1096,6 +1154,14 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 		Print("Day and night now follow " .. (db.localTime and "your local clock." or "realm time."))
 	elseif cmd == "readout" or cmd == "panel" then db.showReadout = not db.showReadout
 	elseif cmd == "orb" then db.showOrb = not db.showOrb
+	elseif cmd == "style" then
+		arg = arg:lower()
+		if arg ~= "" and arg ~= "text" and arg ~= "orb" then Print("Usage: /imw style text | orb") return end
+		SetStyle(arg ~= "" and arg or (db.style == "orb" and "text" or "orb"))
+		Print(db.style == "orb" and "The temperature now shows inside the sky orb." or "The readout is back beside the minimap.")
+		if db.style == "orb" and not db.showOrb then Print("The sky orb is hidden: /imw orb shows it.") end
+		if not db.showReadout then Print("The readout is hidden: /imw readout shows it.") end
+		return
 	elseif cmd == "icon" then db.tempIcon = not db.tempIcon
 	elseif cmd == "arc" then
 		arg = arg:lower()
