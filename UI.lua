@@ -327,13 +327,13 @@ orb.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 orb.border:SetSize(50, 50)
 orb.border:SetPoint("TOPLEFT")
 
--- The temperature, in the "orb" style: on the minimap's top edge, just left of the sky orb,
+-- The temperature, in the "orb" style: just right of the sky orb, outside the minimap,
 -- like a label for it. Hover it for the tooltip, as with the orb.
 local orbFont = CreateFont("ImmerseMeWeatherOrbFont")
 orb.label = CreateFrame("Button", nil, orb)
 orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
 orb.temp:SetFontObject(orbFont)
-orb.temp:SetPoint("RIGHT")
+orb.temp:SetPoint("LEFT")
 orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
 orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -345,7 +345,7 @@ local function LayoutOrbTemp()
 	orb.label:SetHeight(db.fontSize + 4)
 	orb.label:ClearAllPoints()
 	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
-	orb.label:SetPoint("RIGHT", orb.window, "LEFT", -floor(W * 0.3 + 0.5), 0)
+	orb.label:SetPoint("LEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), 0)
 end
 
 orb:SetScript("OnEnter", function(self) ShowTooltip(self, "ANCHOR_BOTTOMLEFT") end)

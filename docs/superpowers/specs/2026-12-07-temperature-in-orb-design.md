@@ -36,8 +36,8 @@ Font size relative to the orb, exact offset from the bottom edge, which frame ow
 
 Inside the orb the number covered the sky the orb is there to show. Revised, approved:
 
-- Three styles: `text` (default, today's four lines), `orb` (just the temperature, left of the
-  orb, level with it, outlined, temperature colour, no unit) and `off` (only the orb; hover it).
+- Three styles: `text` (default, today's four lines), `orb` (just the temperature, right of the
+  orb (outside the minimap), level with it, outlined, temperature colour, no unit) and `off` (only the orb; hover it).
 - Shift-click on the orb, the number or a text line cycles `text` → `orb` → `off` → `text`.
   With the orb hidden (`/imw orb`) there's nowhere for `orb` / `off` to be clicked back, so the
   cycle stays on `text`. `/imw style text | orb | off` sets it; `/imw readout` toggles `off`/`text`.
