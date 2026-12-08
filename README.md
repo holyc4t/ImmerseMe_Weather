@@ -5,8 +5,9 @@
 Living weather on your minimap, for roleplayers in **World of Warcraft: Forever**.
 
 A small sky orb shows the time of day, the moon's phase and what the sky is doing: cloud, rain, fog,
-storms, snow, dust or ash. Next to it, a quiet readout gives the temperature, wind, humidity and air
-pressure. Hover either one for the full picture.
+storms, snow, dust or ash. Next to it, a small label gives the temperature (with a ▲ / ▼ when it's
+turning) and the wind. In snow or frost, snow settles on the orb. Hover either one for the full
+picture.
 
 ![The sky orb and readout on the minimap](docs/images/minimap.png)
 
@@ -42,7 +43,7 @@ pressure. Hover either one for the full picture.
 | `/imw fire` | You're by a fire: warm up (it's remembered next time) |
 | `/imw help` | Every other command |
 
-`/weather` works too. Shift-click the sky orb to switch between the full readout, just the
+`/weather` works too. Shift-click the sky orb to switch between temperature and wind, just the
 temperature, and nothing.
 
 ## Good to know
