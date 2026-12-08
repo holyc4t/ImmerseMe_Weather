@@ -404,7 +404,41 @@ local function PlaceOrbLabel(force)
 	end
 end
 
+-- Snow settled on the orb's ring, in snow or frost. The art is drawn for a square 1.6x the
+-- sky's width, centred on it (the gold ring's outer edge falls at about 0.9 of its radius).
+orb.cap = orb:CreateTexture(nil, "OVERLAY", nil, 1)     -- above the ring (sublevel 0)
+orb.cap:SetTexture(MEDIA .. "orb_snowcap")
+orb.cap:SetAlpha(0)
+local CAP_FADE = 1          -- seconds for the snow to settle or melt
+local capGoal, capSet       -- target alpha; whether it has been set once (no fade at login)
+local capFader = CreateFrame("Frame")
+capFader:Hide()
+capFader:SetScript("OnUpdate", function(self, elapsed)
+	local a = orb.cap:GetAlpha()
+	local step = elapsed / CAP_FADE
+	if math.abs(capGoal - a) <= step then
+		orb.cap:SetAlpha(capGoal)
+		self:Hide()
+	else
+		orb.cap:SetAlpha(a + (capGoal > a and step or -step))
+	end
+end)
+
+local function SetSnowCap(on)
+	capGoal = on and 1 or 0
+	if not capSet then
+		capSet = true
+		orb.cap:SetAlpha(capGoal)
+	elseif orb.cap:GetAlpha() ~= capGoal then
+		capFader:Show()
+	end
+end
+
 local function LayoutOrbTemp()
+	local capSize = (orb.window:GetWidth() or ORB_ICON) * 1.6
+	orb.cap:ClearAllPoints()
+	orb.cap:SetSize(capSize, capSize)
+	orb.cap:SetPoint("CENTER", orb.window, "CENTER")
 	for _, f in ipairs({ { orbFont, db.fontSize }, { orbSubFont, db.fontSize - 2 } }) do
 		f[1]:SetFont(STANDARD_TEXT_FONT, f[2], "OUTLINE")
 		f[1]:SetShadowOffset(1, -1)
@@ -568,6 +602,7 @@ faller:SetScript("OnUpdate", function(self, elapsed)
 end)
 
 local function UpdateOrb(w)
+	SetSnowCap(ns.ShowSnowCap(w))
 	fallCfg = not w.indoor and ns.OrbParticles[w.key] or nil
 	if fallCfg then
 		if not anim.cur then fallSnap = true end    -- first look: already falling
