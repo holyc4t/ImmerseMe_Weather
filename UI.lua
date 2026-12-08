@@ -365,7 +365,7 @@ local function SetTrend(tex, trend)
 	end
 end
 
--- Right of the orb, outside the minimap, the first line level with the orb's centre. It never
+-- Right of the orb, outside the minimap, the lines centred on the orb's centre. It never
 -- goes onto the map: the lines are kept short enough to fit (see ns.ShortWind). Only re-anchors
 -- when the label's size changed, so the count-up doesn't move it every frame; force = true
 -- re-anchors anyway.
@@ -380,10 +380,12 @@ local function PlaceOrbLabel(force)
 
 	local W = orb.window:GetWidth() or ORB_ICON
 	local line = db.fontSize + 4
-	orb.label:SetSize(width, line + (subShown and (db.fontSize + 3) or 0))
+	local height = line + (subShown and (db.fontSize + 3) or 0)
+	orb.label:SetSize(width, height)
 	orb.label:ClearAllPoints()
-	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
-	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), line / 2)
+	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge;
+	-- the block of lines is centred on the orb, so two lines sit as level with it as one
+	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), floor(height / 2 + 0.5))
 	orb.temp:ClearAllPoints()
 	orb.temp:SetPoint("LEFT", orb.label, "TOPLEFT", 0, -line / 2)
 	orb.trend:ClearAllPoints()
