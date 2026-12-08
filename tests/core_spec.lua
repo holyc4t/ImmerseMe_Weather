@@ -238,3 +238,16 @@ test("Outlook: third return is the temperature an hour ahead, same as Simulate",
 	local _, _, temp = ns.Outlook("Elwynn Forest", T0, 10, {}, 1)
 	near(temp, ns.Simulate("Elwynn Forest", T0 + 3600, 11, {}).temp, 1e-9)
 end)
+
+test("HourTrend: the game's own weather doesn't fake a trend (both ends compared without it)", function()
+	for k = 0, 47 do
+		local t, hour = T0 + k * 3600, k % 24
+		for _, real in ipairs({ { kind = "snow", intensity = 0.5 }, { kind = "rain", intensity = 0.5 }, { kind = "clear", intensity = 0 } }) do
+			eq(ns.HourTrend("Elwynn Forest", t, hour, { weather = real }), ns.HourTrend("Elwynn Forest", t, hour, {}),
+				("hour %d, %s"):format(k, real.kind))
+		end
+	end
+	local _, _, now = ns.Outlook("Dun Morogh", T0, 8, {}, 0)
+	local _, _, ahead = ns.Outlook("Dun Morogh", T0, 8, {}, 1)
+	eq(ns.HourTrend("Dun Morogh", T0, 8, {}), ns.TempTrend(now, ahead))
+end)

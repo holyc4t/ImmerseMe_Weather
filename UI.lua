@@ -208,8 +208,7 @@ local function GetWorld()
 	w.outlook = ns.Outlook(zone, t, hour, opts, 3)
 	-- where the temperature is heading over the next hour; a warmed room just holds steady
 	if not (w.heated or w.heatLabel or w.indoor) then
-		local _, _, ahead = ns.Outlook(zone, t, hour, opts, 1)
-		w.trend1h = ns.TempTrend(w.temp, ahead)
+		w.trend1h = ns.HourTrend(zone, t, hour, opts)
 	end
 	return w
 end

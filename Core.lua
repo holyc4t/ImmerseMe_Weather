@@ -265,6 +265,14 @@ function ns.TempTrend(now, ahead)
 	return nil
 end
 
+-- The trend over the next game hour for a zone. Both ends leave out what the game shows right
+-- now: real rain or snow bends this moment's temperature, and would otherwise read as a trend.
+function ns.HourTrend(zone, t, hour, opts)
+	local _, _, now = ns.Outlook(zone, t, hour, opts, 0)
+	local _, _, ahead = ns.Outlook(zone, t, hour, opts, 1)
+	return ns.TempTrend(now, ahead)
+end
+
 -- Snow settles on the sky orb when the sky it shows is snowing, or it's freezing out there.
 -- Sheltered, the orb still shows the sky outside, so the outside temperature decides.
 local SNOWY = { flurries = true, snow = true, blizzard = true }
