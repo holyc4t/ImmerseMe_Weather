@@ -10,14 +10,14 @@ local DEFAULTS = {
 	fahrenheit  = false,    -- temperature unit
 	mph         = false,    -- wind unit
 	localTime   = false,    -- false = realm time (matches the in-game sky), true = your PC clock
-	style       = "text",   -- text: temperature and wind beside the sky orb | orb: just the temperature | off
+	style       = "text",   -- text: the readout beside the minimap | orb: just the temperature, beside the sky orb | off
 	showOrb     = true,
-	tempIcon    = true,     -- thermometer / snowflake next to the temperature (only when the orb is hidden)
+	tempIcon    = true,     -- thermometer / snowflake next to the temperature
 	useStock    = true,     -- draw the sky on the stock day/night icon instead of a separate orb
 	fontSize    = 11,
-	gap         = 10,       -- distance between the readout and the minimap edge (only when the orb is hidden)
-	arc         = "low",    -- where the readout sits on the minimap's left edge: high | middle | low (only when the orb is hidden)
-	yOffset     = 0,        -- extra vertical nudge in pixels (negative = lower) (only when the orb is hidden)
+	gap         = 10,       -- distance between the readout and the minimap edge
+	arc         = "low",    -- where the readout sits on the minimap's left edge: high | middle | low
+	yOffset     = 0,        -- extra vertical nudge in pixels (negative = lower)
 	hide        = {},       -- names of stock frames to hide (see /imw hide)
 	spots       = {},       -- fires and forges this player has discovered
 }
@@ -333,19 +333,14 @@ orb.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 orb.border:SetSize(50, 50)
 orb.border:SetPoint("TOPLEFT")
 
--- The label beside the sky orb, outside the minimap: the temperature with a rising / falling
--- mark, and in the "text" style the wind (or shelter) line under it in grey.
--- Hover it for the tooltip, as with the orb.
+-- The temperature, in the "orb" style: just right of the sky orb, outside the minimap, with a
+-- rising / falling mark. Hover it for the tooltip, as with the orb.
 local orbFont = CreateFont("ImmerseMeWeatherOrbFont")
-local orbSubFont = CreateFont("ImmerseMeWeatherOrbSubFont")
 orb.label = CreateFrame("Button", nil, orb)
 orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
 orb.temp:SetFontObject(orbFont)
 orb.trend = orb.label:CreateTexture(nil, "OVERLAY")    -- ▲ / ▼: where the temperature is heading
 orb.trend:Hide()
-orb.sub = orb.label:CreateFontString(nil, "OVERLAY")
-orb.sub:SetFontObject(orbSubFont)
-orb.sub:SetTextColor(0.9, 0.9, 0.9)
 orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
 orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -360,33 +355,23 @@ local function SetTrend(tex, trend)
 	end
 end
 
--- Right of the orb, outside the minimap, the lines centred on the orb's centre. It never
--- goes onto the map: the lines are kept short enough to fit (see ns.ShortWind). Only re-anchors
--- when the label's size changed, so the count-up doesn't move it every frame; force = true
--- re-anchors anyway.
-local placedKey
-local function PlaceOrbLabel(force)
+-- Right of the orb, outside the minimap, level with the orb's centre and lifted a little (below
+-- it the frame is busy with snow). Sized to the number and its mark.
+local function PlaceOrbLabel()
 	local trendW = orb.trend:IsShown() and (orb.trend:GetWidth() + 2) or 0
-	local subShown = orb.sub:IsShown()
-	local width = max(1, math.ceil(max(orb.temp:GetStringWidth() + trendW, subShown and orb.sub:GetStringWidth() or 0)))
-	local key = width .. (subShown and "+" or "")
-	if key == placedKey and not force then return end
-	placedKey = key
+	orb.label:SetWidth(max(1, math.ceil(orb.temp:GetStringWidth() + trendW)))
+end
 
+local function AnchorOrbLabel()
 	local W = orb.window:GetWidth() or ORB_ICON
-	local line = db.fontSize + 4
-	local height = line + (subShown and (db.fontSize + 3) or 0)
-	orb.label:SetSize(width, height)
+	orb.label:SetHeight(db.fontSize + 4)
 	orb.label:ClearAllPoints()
-	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge;
-	-- the block of lines is centred on the orb, lifted a little: below it the frame is busy with snow
-	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), floor(height / 2 + 0.5) + 4)
+	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
+	orb.label:SetPoint("LEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), 4)
 	orb.temp:ClearAllPoints()
-	orb.temp:SetPoint("LEFT", orb.label, "TOPLEFT", 0, -line / 2)
+	orb.temp:SetPoint("LEFT")
 	orb.trend:ClearAllPoints()
 	orb.trend:SetPoint("LEFT", orb.temp, "RIGHT", 2, 0)
-	orb.sub:ClearAllPoints()
-	orb.sub:SetPoint("TOPLEFT", orb.label, "TOPLEFT", 0, -line)
 end
 
 -- Snow settled on the orb's ring, in snow or frost. The art is drawn for a square 1.6x the
@@ -424,14 +409,13 @@ local function LayoutOrbTemp()
 	orb.cap:ClearAllPoints()
 	orb.cap:SetSize(capSize, capSize)
 	orb.cap:SetPoint("CENTER", orb.window, "CENTER")
-	for _, f in ipairs({ { orbFont, db.fontSize }, { orbSubFont, db.fontSize - 1 } }) do
-		f[1]:SetFont(STANDARD_TEXT_FONT, f[2], "THICKOUTLINE")    -- reads over the frame's snow and gold
-		f[1]:SetShadowOffset(1, -1)
-		f[1]:SetShadowColor(0, 0, 0, 0.8)
-	end
+	orbFont:SetFont(STANDARD_TEXT_FONT, db.fontSize, "OUTLINE")
+	orbFont:SetShadowOffset(1, -1)
+	orbFont:SetShadowColor(0, 0, 0, 0.8)
 	local a = floor(db.fontSize * 0.7 + 0.5)
 	orb.trend:SetSize(a, a)
-	PlaceOrbLabel(true)
+	AnchorOrbLabel()
+	PlaceOrbLabel()
 end
 
 orb:SetScript("OnEnter", function(self) ShowTooltip(self, "ANCHOR_BOTTOMLEFT") end)
@@ -673,7 +657,10 @@ end
 ---------------------------------------------------------------------------
 -- Compact readout hugging the minimap's left edge
 ---------------------------------------------------------------------------
-local font = CreateFont("ImmerseMeWeatherFont")
+local font = CreateFont("ImmerseMeWeatherFont")              -- wind, humidity, pressure
+local tempFont = CreateFont("ImmerseMeWeatherTempFont")      -- the temperature, a size up
+local TEMP_UP = 3           -- how many points bigger the temperature is than the other lines
+local LINE_GREY = 0.78      -- the other lines: pale, so the temperature leads
 
 local readout = CreateFrame("Frame", "ImmerseMeWeatherReadout", Minimap)
 readout:SetAllPoints(Minimap)
@@ -704,7 +691,8 @@ tempRow.icon:SetPoint("RIGHT", tempRow.text, "LEFT", -1, 0)
 tempRow.trend = tempRow:CreateTexture(nil, "OVERLAY")   -- the same ▲ / ▼ as beside the orb
 tempRow.trend:SetPoint("RIGHT")
 tempRow.trend:Hide()
-local windRow = NewRow()
+tempRow.text:SetFontObject(tempFont)
+local windRow, humRow, presRow = NewRow(), NewRow(), NewRow()
 
 local function FitRow(row)
 	local w = row.text:GetStringWidth()
@@ -713,32 +701,40 @@ local function FitRow(row)
 	row:SetWidth(max(1, w))
 end
 
--- Places each line so its right edge follows the minimap's curve.
+-- Places each line so its right edge follows the minimap's curve, like an inscription on the
+-- ring: the temperature a size up on top, the other lines tighter under it.
 local function LayoutReadout()
 	local size = db.fontSize
-	font:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
-	font:SetShadowOffset(1, -1)
-	font:SetShadowColor(0, 0, 0, 0.8)
-	tempRow.icon:SetSize(size + 4, size + 4)
-	local a = floor(size * 0.7 + 0.5)
+	for _, f in ipairs({ { font, size }, { tempFont, size + TEMP_UP } }) do
+		f[1]:SetFont(STANDARD_TEXT_FONT, f[2], "OUTLINE")
+		f[1]:SetShadowOffset(1, -1)
+		f[1]:SetShadowColor(0, 0, 0, 0.8)
+	end
+	tempRow.icon:SetSize(size + TEMP_UP + 4, size + TEMP_UP + 4)
+	local a = floor((size + TEMP_UP) * 0.7 + 0.5)
 	tempRow.trend:SetSize(a, a)
 
-	local R = Minimap:GetWidth() / 2
-	local step = size + 2
-	local n = #rows
-	local first
-	if db.arc == "high" then
-		first = R * 0.05 + (n - 0.5) * step
-	elseif db.arc == "middle" then
-		first = (n - 1) / 2 * step
-	else
-		first = -R * 0.28 - 10 - step / 2
-	end
+	local heights, total = {}, 0
 	for i, row in ipairs(rows) do
-		local y = first + db.yOffset - (i - 1) * step
+		heights[i] = (row == tempRow) and (size + TEMP_UP + 3) or (size + 1)
+		total = total + heights[i]
+	end
+	local R = Minimap:GetWidth() / 2
+	local top     -- the top edge of the block
+	if db.arc == "high" then
+		top = R * 0.05 + total
+	elseif db.arc == "middle" then
+		top = total / 2
+	else
+		top = -R * 0.28 - 10
+	end
+	top = top + db.yOffset
+	for i, row in ipairs(rows) do
+		local y = top - heights[i] / 2
+		top = top - heights[i]
 		local yy = min(R, math.abs(y))
 		local x = sqrt(R * R - yy * yy) + db.gap
-		row:SetHeight(step)
+		row:SetHeight(heights[i])
 		row:ClearAllPoints()
 		row:SetPoint("RIGHT", readout, "CENTER", -x, y)
 		FitRow(row)
@@ -749,10 +745,10 @@ end
 -- tavern and the temperature climbs degree by degree while the wind dies down.
 -- A change takes about COUNT_TIME seconds; small changes tick at a minimum pace.
 local COUNT_TIME = 3
-local MIN_RATE = { temp = 3, wind = 6 }   -- units per second
+local MIN_RATE = { temp = 3, wind = 6, hum = 8, pres = 4 }   -- units per second
 local shown, goal, current = {}, {}, nil
 
--- The second line: the wind, or how you're sheltered from it.
+-- The wind line: the wind, or how you're sheltered from it.
 local function WindLine(w, v)
 	if v < 2 then
 		return w.heatLabel or (w.indoor and "Still air") or (w.heated and "By the hearth")
@@ -765,16 +761,14 @@ local function Render()
 	local w = current
 	if not w then return end
 	local t = shown.temp
-	local wind = WindLine(w, shown.wind)
 
-	-- the label beside the orb
+	-- the temperature beside the orb ("orb" style)
 	orb.temp:SetText(ns.Degrees(t, db.fahrenheit))
 	orb.temp:SetTextColor(TempColor(t))
 	SetTrend(orb.trend, w.trend1h)
-	orb.sub:SetText(ns.ShortWind(w, shown.wind, db.mph and shown.wind * 0.621371 or shown.wind))
 	PlaceOrbLabel()
 
-	-- the readout on the minimap's edge (only while the orb is hidden)
+	-- the readout on the minimap's edge ("text" style)
 	tempRow.text:SetText(FormatTemp(t))
 	tempRow.text:SetTextColor(TempColor(t))
 	if db.tempIcon then
@@ -791,9 +785,13 @@ local function Render()
 	else
 		tempRow.text:SetPoint("RIGHT")
 	end
-	windRow.text:SetText(wind)
-	windRow.text:SetTextColor(0.7, 0.7, 0.7)
-	for _, row in ipairs(rows) do FitRow(row) end
+	windRow.text:SetText(WindLine(w, shown.wind))
+	humRow.text:SetText(floor(shown.hum + 0.5) .. "%")
+	presRow.text:SetText(("%d hPa"):format(floor(shown.pres + 0.5)))
+	for _, row in ipairs(rows) do
+		if row ~= tempRow then row.text:SetTextColor(LINE_GREY, LINE_GREY, LINE_GREY) end
+		FitRow(row)
+	end
 end
 
 local counter = CreateFrame("Frame")
@@ -818,7 +816,7 @@ end)
 
 local function UpdateReadout(w)
 	current = w
-	goal.temp, goal.wind = w.temp, w.wind
+	goal.temp, goal.wind, goal.hum, goal.pres = w.temp, w.wind, w.humidity, w.pressure
 	if shown.temp == nil then
 		for k, v in pairs(goal) do shown[k] = v end     -- first reading: no count-up
 	else
@@ -991,9 +989,8 @@ local function SafeRefresh()
 end
 
 local function ApplySettings()
-	readout:SetShown(db.style == "text" and not db.showOrb)   -- with no orb to label, the lines go on the edge
-	orb.label:SetShown(db.style ~= "off")
-	orb.sub:SetShown(db.style == "text")
+	readout:SetShown(db.style == "text")
+	orb.label:SetShown(db.style == "orb")
 	PlaceOrb()
 	LayoutReadout()
 	ApplyHidden()
@@ -1115,13 +1112,13 @@ local HELP = {
 	"/imw c | f - Celsius / Fahrenheit",
 	"/imw kmh | mph - wind unit",
 	"/imw time realm | local - which clock drives day and night",
-	"/imw style text | orb | off - temperature and wind beside the sky orb, just the temperature, or nothing but the orb (Shift-click the orb to switch)",
+	"/imw style text | orb | off - the readout beside the minimap, just the temperature beside the sky orb, or nothing but the orb (Shift-click the orb to switch)",
 	"/imw readout - hide or show the readout",
 	"/imw orb - hide or show the sky orb",
-	"/imw icon - toggle the warm / cold badge next to the temperature (only when the orb is hidden)",
-	"/imw arc high | middle | low - where the readout sits on the minimap edge (only when the orb is hidden)",
-	"/imw gap <0-40> - distance between the readout and the minimap (only when the orb is hidden)",
-	"/imw y <-60-60> - nudge the readout up (+) or down (-) (only when the orb is hidden)",
+	"/imw icon - toggle the warm / cold badge next to the temperature",
+	"/imw arc high | middle | low - where the readout sits on the minimap edge",
+	"/imw gap <0-40> - distance between the readout and the minimap",
+	"/imw y <-60-60> - nudge the readout up (+) or down (-)",
 	"/imw font <8-18> - readout text size",
 	"/imw stock on | off - draw the sky on the stock day/night icon (on), or give the orb its own spot (off)",
 	"/imw fire | forge - you're standing by a fire or a forge; it's remembered, so next time it's automatic",
@@ -1240,7 +1237,7 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 		SetStyle(arg ~= "" and arg or ns.NextStyle(db.style, true))
 		Print(db.style == "orb" and "Just the temperature, beside the sky orb."
 			or db.style == "off" and "The readout is hidden: hover the sky orb for the weather."
-			or (db.showOrb and "Temperature and wind, beside the sky orb." or "The readout is back beside the minimap."))
+			or "The readout is back beside the minimap.")
 		if db.style ~= "text" and not db.showOrb then Print("The sky orb is hidden: /imw orb shows it.") end
 		return
 	elseif cmd == "icon" then db.tempIcon = not db.tempIcon

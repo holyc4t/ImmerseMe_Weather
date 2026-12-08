@@ -74,12 +74,11 @@ ns.MOON_ICON = ICON .. "Spell_Nature_Sentinal"
 
 -- Fires you can stand by. temp = the heat it gives off, hold = how strongly it wins
 -- against the air around it (0..1), hum = the humidity it dries the air towards,
--- label = what the readout's wind line says while you're by it; short = the same in one word,
--- for the line beside the sky orb (there's only room for a few letters there).
+-- label = what the readout's wind line says while you're by it.
 ns.HeatSources = {
-	forge    = { temp = 30, hold = 0.90, hum = 25, label = "By the forge",    short = "Forge" },
-	hearth   = { temp = 24, hold = 0.85, hum = 40, label = "By the fire",     short = "Fire" },
-	campfire = { temp = 22, hold = 0.55, hum = 50, label = "By the campfire", short = "Fire" },  -- a fire in the open
+	forge    = { temp = 30, hold = 0.90, hum = 25, label = "By the forge" },
+	hearth   = { temp = 24, hold = 0.85, hum = 40, label = "By the fire" },
+	campfire = { temp = 22, hold = 0.55, hum = 50, label = "By the campfire" },  -- a fire in the open
 }
 
 -- Buildings with a fire or a forge, by the subzone name shown above the minimap.
