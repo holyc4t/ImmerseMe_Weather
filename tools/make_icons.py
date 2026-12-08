@@ -18,7 +18,8 @@ Layers (128x128, drawn in this order by UI.lua):
 Addon-list icon (128x128): icon.tga, in the shared ImmerseMe frame
 Temperature badges (64x64):
   temp_freezing / cold / mild / warm / hot.tga
-Orb extras: orb_snowcap.tga (64x64, snow on the ring), trend_up / trend_down.tga (32x32, white)
+Orb extras: orb_snowcap.tga (64x64, snow on the ring), trend_up / trend_down.tga (32x32, white),
+  label_shade.tga (64x64, soft dark smudge behind the label)
 """
 import math
 import os
@@ -583,6 +584,17 @@ def orb_snowcap():
     K = saved
 
 
+def label_shade():
+    """A soft dark smudge (64x64) behind the label beside the orb, so it reads over snow and gold.
+    UI.lua stretches it a few pixels past the text; no hard edge anywhere."""
+    global K
+    saved, K = K, 1.0
+    c = Canvas(64)
+    c.glow(*rounded_rect_sdf(13, 13, 51, 51, 9), (0, 0, 0), 0.62, 12)
+    c.save("label_shade")
+    K = saved
+
+
 def trend_arrow(name, up):
     """A small white triangle (32x32); UI.lua tints it warm (rising) or cool (falling)."""
     global K
@@ -690,6 +702,7 @@ def main():
     thermometer("warm", 0.75, (1.0, 0.62, 0.15))
     thermometer("hot", 1.0, (0.92, 0.18, 0.10))
     orb_snowcap()
+    label_shade()
     trend_arrow("trend_up", True)
     trend_arrow("trend_down", False)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))

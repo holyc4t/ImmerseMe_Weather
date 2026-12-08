@@ -345,7 +345,12 @@ orb.trend = orb.label:CreateTexture(nil, "OVERLAY")    -- ▲ / ▼: where the t
 orb.trend:Hide()
 orb.sub = orb.label:CreateFontString(nil, "OVERLAY")
 orb.sub:SetFontObject(orbSubFont)
-orb.sub:SetTextColor(0.7, 0.7, 0.7)
+orb.sub:SetTextColor(0.9, 0.9, 0.9)
+-- a soft dark smudge behind the lines, so they read over the snow and gold of the minimap frame
+orb.shade = orb.label:CreateTexture(nil, "BACKGROUND")
+orb.shade:SetTexture(MEDIA .. "label_shade")
+orb.shade:SetPoint("TOPLEFT", orb.label, "TOPLEFT", -10, 9)
+orb.shade:SetPoint("BOTTOMRIGHT", orb.label, "BOTTOMRIGHT", 10, -9)
 orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
 orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -375,7 +380,7 @@ local function PlaceOrbLabel(force)
 
 	local W = orb.window:GetWidth() or ORB_ICON
 	local line = db.fontSize + 4
-	orb.label:SetSize(width, line + (subShown and (db.fontSize + 2) or 0))
+	orb.label:SetSize(width, line + (subShown and (db.fontSize + 3) or 0))
 	orb.label:ClearAllPoints()
 	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
 	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), line / 2)
@@ -422,7 +427,7 @@ local function LayoutOrbTemp()
 	orb.cap:ClearAllPoints()
 	orb.cap:SetSize(capSize, capSize)
 	orb.cap:SetPoint("CENTER", orb.window, "CENTER")
-	for _, f in ipairs({ { orbFont, db.fontSize }, { orbSubFont, db.fontSize - 2 } }) do
+	for _, f in ipairs({ { orbFont, db.fontSize }, { orbSubFont, db.fontSize - 1 } }) do
 		f[1]:SetFont(STANDARD_TEXT_FONT, f[2], "OUTLINE")
 		f[1]:SetShadowOffset(1, -1)
 		f[1]:SetShadowColor(0, 0, 0, 0.8)
