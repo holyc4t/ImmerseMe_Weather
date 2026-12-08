@@ -273,6 +273,18 @@ function ns.HourTrend(zone, t, hour, opts)
 	return ns.TempTrend(now, ahead)
 end
 
+-- The wind line beside the sky orb, short enough for the little room there: "N 63" (the unit
+-- is in the tooltip), or one word for how you're sheltered. kmh decides calm; shown is the
+-- speed in the player's unit, as it's counting.
+function ns.ShortWind(w, kmh, shown)
+	if kmh < 2 then
+		local heat = w.heat and ns.HeatSources[w.heat]
+		return (heat and heat.short) or (w.indoor and "Still") or (w.heated and "Hearth")
+			or (w.sheltered and "Shelter") or "Calm"
+	end
+	return ("%s %d"):format(w.windDir, math.floor(shown + 0.5))
+end
+
 -- Snow settles on the sky orb when the sky it shows is snowing, or it's freezing out there.
 -- Sheltered, the orb still shows the sky outside, so the outside temperature decides.
 local SNOWY = { flurries = true, snow = true, blizzard = true }

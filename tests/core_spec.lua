@@ -251,3 +251,16 @@ test("HourTrend: the game's own weather doesn't fake a trend (both ends compared
 	local _, _, ahead = ns.Outlook("Dun Morogh", T0, 8, {}, 1)
 	eq(ns.HourTrend("Dun Morogh", T0, 8, {}), ns.TempTrend(now, ahead))
 end)
+
+test("ShortWind: the label's wind line fits beside the orb (no unit, one-word shelter)", function()
+	eq(ns.ShortWind({ windDir = "N" }, 63.4, 63.4), "N 63")
+	eq(ns.ShortWind({ windDir = "NW" }, 40, 24.9), "NW 25")       -- kmh decides calm, the shown number is in the player's unit
+	eq(ns.ShortWind({ heatLabel = "By the campfire", heat = "campfire" }, 1, 1), "Fire")
+	eq(ns.ShortWind({ heatLabel = "By the fire", heat = "hearth" }, 0, 0), "Fire")
+	eq(ns.ShortWind({ heatLabel = "By the forge", heat = "forge" }, 0, 0), "Forge")
+	eq(ns.ShortWind({ indoor = true }, 0, 0), "Still")
+	eq(ns.ShortWind({ heated = true }, 0, 0), "Hearth")
+	eq(ns.ShortWind({ sheltered = true }, 0, 0), "Shelter")
+	eq(ns.ShortWind({ windDir = "E" }, 1.9, 1.9), "Calm")
+	for key, src in pairs(ns.HeatSources) do ok(src.short and #src.short <= 6, key .. " has a short word") end
+end)

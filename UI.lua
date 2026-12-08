@@ -360,47 +360,31 @@ local function SetTrend(tex, trend)
 	end
 end
 
--- Right of the orb, the first line level with its centre. When that would run past the right
--- edge of the screen (the default minimap leaves little room there), the label sits under the
--- orb instead, right-aligned to it. Only re-anchors when the label's size changed, so the
--- count-up doesn't move it every frame; force = true re-anchors anyway.
+-- Right of the orb, outside the minimap, the first line level with the orb's centre. It never
+-- goes onto the map: the lines are kept short enough to fit (see ns.ShortWind). Only re-anchors
+-- when the label's size changed, so the count-up doesn't move it every frame; force = true
+-- re-anchors anyway.
 local placedKey
 local function PlaceOrbLabel(force)
 	local trendW = orb.trend:IsShown() and (orb.trend:GetWidth() + 2) or 0
 	local subShown = orb.sub:IsShown()
 	local width = max(1, math.ceil(max(orb.temp:GetStringWidth() + trendW, subShown and orb.sub:GetStringWidth() or 0)))
-	local key = width .. (subShown and "+" or "") .. (trendW > 0 and "^" or "")
+	local key = width .. (subShown and "+" or "")
 	if key == placedKey and not force then return end
 	placedKey = key
 
 	local W = orb.window:GetWidth() or ORB_ICON
-	local gap = floor(W * 0.3 + 0.5)    -- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
 	local line = db.fontSize + 4
 	orb.label:SetSize(width, line + (subShown and (db.fontSize + 2) or 0))
 	orb.label:ClearAllPoints()
-	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", gap, line / 2)
-	local right, edge = orb.label:GetRight(), UIParent:GetRight()
-	local under = right and edge
-		and right * orb.label:GetEffectiveScale() > edge * UIParent:GetEffectiveScale() - 2
-
+	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
+	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), line / 2)
 	orb.temp:ClearAllPoints()
+	orb.temp:SetPoint("LEFT", orb.label, "TOPLEFT", 0, -line / 2)
 	orb.trend:ClearAllPoints()
+	orb.trend:SetPoint("LEFT", orb.temp, "RIGHT", 2, 0)
 	orb.sub:ClearAllPoints()
-	if under then
-		orb.label:ClearAllPoints()
-		orb.label:SetPoint("TOPRIGHT", orb.window, "BOTTOMRIGHT", floor(W * 0.2 + 0.5), -gap)
-		if trendW > 0 then
-			orb.trend:SetPoint("RIGHT", orb.label, "TOPRIGHT", 0, -line / 2)
-			orb.temp:SetPoint("RIGHT", orb.trend, "LEFT", -2, 0)
-		else
-			orb.temp:SetPoint("RIGHT", orb.label, "TOPRIGHT", 0, -line / 2)
-		end
-		orb.sub:SetPoint("TOPRIGHT", orb.label, "TOPRIGHT", 0, -line)
-	else
-		orb.temp:SetPoint("LEFT", orb.label, "TOPLEFT", 0, -line / 2)
-		orb.trend:SetPoint("LEFT", orb.temp, "RIGHT", 2, 0)
-		orb.sub:SetPoint("TOPLEFT", orb.label, "TOPLEFT", 0, -line)
-	end
+	orb.sub:SetPoint("TOPLEFT", orb.label, "TOPLEFT", 0, -line)
 end
 
 -- Snow settled on the orb's ring, in snow or frost. The art is drawn for a square 1.6x the
@@ -785,7 +769,7 @@ local function Render()
 	orb.temp:SetText(ns.Degrees(t, db.fahrenheit))
 	orb.temp:SetTextColor(TempColor(t))
 	SetTrend(orb.trend, w.trend1h)
-	orb.sub:SetText(wind)
+	orb.sub:SetText(ns.ShortWind(w, shown.wind, db.mph and shown.wind * 0.621371 or shown.wind))
 	PlaceOrbLabel()
 
 	-- the readout on the minimap's edge (only while the orb is hidden)
@@ -856,7 +840,6 @@ local function Refresh()
 	if stockRing then stockRing:SetAlpha(0) end
 	UpdateOrb(w)
 	UpdateReadout(w)
-	PlaceOrbLabel(true)   -- also catches a resized screen, and a first layout that had no position yet
 	local owner = GameTooltip:GetOwner()
 	if owner and (owner == orb or (skinned and owner == skinned) or owner:GetParent() == readout) and GameTooltip:IsShown() then
 		ShowTooltip(owner, owner:GetParent() ~= readout and "ANCHOR_BOTTOMLEFT" or nil)
