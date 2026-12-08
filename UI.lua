@@ -10,14 +10,14 @@ local DEFAULTS = {
 	fahrenheit  = false,    -- temperature unit
 	mph         = false,    -- wind unit
 	localTime   = false,    -- false = realm time (matches the in-game sky), true = your PC clock
-	style       = "text",   -- text: the readout beside the minimap | orb: just the temperature, beside the sky orb | off
+	style       = "text",   -- text: temperature and wind beside the sky orb | orb: just the temperature | off
 	showOrb     = true,
-	tempIcon    = true,     -- thermometer / snowflake next to the temperature
+	tempIcon    = true,     -- thermometer / snowflake next to the temperature (only when the orb is hidden)
 	useStock    = true,     -- draw the sky on the stock day/night icon instead of a separate orb
 	fontSize    = 11,
-	gap         = 10,       -- distance between the readout and the minimap edge
-	arc         = "low",    -- where the readout sits on the minimap's left edge: high | middle | low
-	yOffset     = 0,        -- extra vertical nudge in pixels (negative = lower)
+	gap         = 10,       -- distance between the readout and the minimap edge (only when the orb is hidden)
+	arc         = "low",    -- where the readout sits on the minimap's left edge: high | middle | low (only when the orb is hidden)
+	yOffset     = 0,        -- extra vertical nudge in pixels (negative = lower) (only when the orb is hidden)
 	hide        = {},       -- names of stock frames to hide (see /imw hide)
 	spots       = {},       -- fires and forges this player has discovered
 }
@@ -206,6 +206,11 @@ local function GetWorld()
 	w.clock = ("%02d:%02d"):format(h, m)
 	w.subzone = GetSubZoneText and GetSubZoneText() or ""
 	w.outlook = ns.Outlook(zone, t, hour, opts, 3)
+	-- where the temperature is heading over the next hour; a warmed room just holds steady
+	if not (w.heated or w.heatLabel or w.indoor) then
+		local _, _, ahead = ns.Outlook(zone, t, hour, opts, 1)
+		w.trend1h = ns.TempTrend(w.temp, ahead)
+	end
 	return w
 end
 
@@ -257,7 +262,9 @@ local function ShowTooltip(owner, anchor)
 	GameTooltip:AddLine(w.sheltered and (w.label .. " outside") or w.label, 0.6, 0.85, 1)
 	GameTooltip:AddLine(" ")
 	local r, g, b = TempColor(w.temp)
-	GameTooltip:AddDoubleLine("Temperature", ("%s (feels %s)"):format(FormatTemp(w.temp), FormatTemp(w.feels)), 0.7, 0.7, 0.7, r, g, b)
+	local turning = w.trend1h == "up" and ", rising" or w.trend1h == "down" and ", falling" or ""
+	GameTooltip:AddDoubleLine("Temperature", ("%s (feels %s)%s"):format(FormatTemp(w.temp), FormatTemp(w.feels), turning),
+		0.7, 0.7, 0.7, r, g, b)
 	if w.heatLabel then
 		GameTooltip:AddDoubleLine("Warmth", w.heatLabel, 0.7, 0.7, 0.7, 1, 0.7, 0.35)
 	end
@@ -327,28 +334,85 @@ orb.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 orb.border:SetSize(50, 50)
 orb.border:SetPoint("TOPLEFT")
 
--- The temperature, in the "orb" style: just right of the sky orb, outside the minimap,
--- like a label for it. Hover it for the tooltip, as with the orb.
+-- The label beside the sky orb, outside the minimap: the temperature with a rising / falling
+-- mark, and in the "text" style the wind (or shelter) line under it in grey.
+-- Hover it for the tooltip, as with the orb.
 local orbFont = CreateFont("ImmerseMeWeatherOrbFont")
+local orbSubFont = CreateFont("ImmerseMeWeatherOrbSubFont")
 orb.label = CreateFrame("Button", nil, orb)
 orb.temp = orb.label:CreateFontString(nil, "OVERLAY")
 orb.temp:SetFontObject(orbFont)
-orb.temp:SetPoint("RIGHT")
-orb.icon = orb.label:CreateTexture(nil, "OVERLAY")     -- the warm / cold thermometer, as in the readout
-orb.icon:SetPoint("LEFT")
+orb.trend = orb.label:CreateTexture(nil, "OVERLAY")    -- ▲ / ▼: where the temperature is heading
+orb.trend:Hide()
+orb.sub = orb.label:CreateFontString(nil, "OVERLAY")
+orb.sub:SetFontObject(orbSubFont)
+orb.sub:SetTextColor(0.7, 0.7, 0.7)
 orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
 orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-local function LayoutOrbTemp()
+local TREND_COLOR = { up = { 1, 0.6, 0.4 }, down = { 0.55, 0.75, 1 } }
+local function SetTrend(tex, trend)
+	if trend then
+		tex:SetTexture(MEDIA .. "trend_" .. trend)
+		tex:SetVertexColor(unpack(TREND_COLOR[trend]))
+		tex:Show()
+	else
+		tex:Hide()
+	end
+end
+
+-- Right of the orb, the first line level with its centre. When that would run past the right
+-- edge of the screen (the default minimap leaves little room there), the label sits under the
+-- orb instead, right-aligned to it. Only re-anchors when the label's size changed, so the
+-- count-up doesn't move it every frame; force = true re-anchors anyway.
+local placedKey
+local function PlaceOrbLabel(force)
+	local trendW = orb.trend:IsShown() and (orb.trend:GetWidth() + 2) or 0
+	local subShown = orb.sub:IsShown()
+	local width = max(1, math.ceil(max(orb.temp:GetStringWidth() + trendW, subShown and orb.sub:GetStringWidth() or 0)))
+	local key = width .. (subShown and "+" or "") .. (trendW > 0 and "^" or "")
+	if key == placedKey and not force then return end
+	placedKey = key
+
 	local W = orb.window:GetWidth() or ORB_ICON
-	orbFont:SetFont(STANDARD_TEXT_FONT, db.fontSize, "OUTLINE")
-	orbFont:SetShadowOffset(1, -1)
-	orbFont:SetShadowColor(0, 0, 0, 0.8)
-	orb.label:SetHeight(db.fontSize + 4)
-	orb.icon:SetSize(db.fontSize + 4, db.fontSize + 4)
+	local gap = floor(W * 0.3 + 0.5)    -- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
+	local line = db.fontSize + 4
+	orb.label:SetSize(width, line + (subShown and (db.fontSize + 2) or 0))
 	orb.label:ClearAllPoints()
-	-- clear of the gold ring, which reaches about a fifth of the sky's width past its edge
-	orb.label:SetPoint("LEFT", orb.window, "RIGHT", floor(W * 0.3 + 0.5), 0)
+	orb.label:SetPoint("TOPLEFT", orb.window, "RIGHT", gap, line / 2)
+	local right, edge = orb.label:GetRight(), UIParent:GetRight()
+	local under = right and edge
+		and right * orb.label:GetEffectiveScale() > edge * UIParent:GetEffectiveScale() - 2
+
+	orb.temp:ClearAllPoints()
+	orb.trend:ClearAllPoints()
+	orb.sub:ClearAllPoints()
+	if under then
+		orb.label:ClearAllPoints()
+		orb.label:SetPoint("TOPRIGHT", orb.window, "BOTTOMRIGHT", floor(W * 0.2 + 0.5), -gap)
+		if trendW > 0 then
+			orb.trend:SetPoint("RIGHT", orb.label, "TOPRIGHT", 0, -line / 2)
+			orb.temp:SetPoint("RIGHT", orb.trend, "LEFT", -2, 0)
+		else
+			orb.temp:SetPoint("RIGHT", orb.label, "TOPRIGHT", 0, -line / 2)
+		end
+		orb.sub:SetPoint("TOPRIGHT", orb.label, "TOPRIGHT", 0, -line)
+	else
+		orb.temp:SetPoint("LEFT", orb.label, "TOPLEFT", 0, -line / 2)
+		orb.trend:SetPoint("LEFT", orb.temp, "RIGHT", 2, 0)
+		orb.sub:SetPoint("TOPLEFT", orb.label, "TOPLEFT", 0, -line)
+	end
+end
+
+local function LayoutOrbTemp()
+	for _, f in ipairs({ { orbFont, db.fontSize }, { orbSubFont, db.fontSize - 2 } }) do
+		f[1]:SetFont(STANDARD_TEXT_FONT, f[2], "OUTLINE")
+		f[1]:SetShadowOffset(1, -1)
+		f[1]:SetShadowColor(0, 0, 0, 0.8)
+	end
+	local a = floor(db.fontSize * 0.7 + 0.5)
+	orb.trend:SetSize(a, a)
+	PlaceOrbLabel(true)
 end
 
 orb:SetScript("OnEnter", function(self) ShowTooltip(self, "ANCHOR_BOTTOMLEFT") end)
@@ -617,11 +681,15 @@ end
 local tempRow = NewRow()
 tempRow.icon = tempRow:CreateTexture(nil, "OVERLAY")
 tempRow.icon:SetPoint("RIGHT", tempRow.text, "LEFT", -1, 0)
-local windRow, humRow, presRow = NewRow(), NewRow(), NewRow()
+tempRow.trend = tempRow:CreateTexture(nil, "OVERLAY")   -- the same ▲ / ▼ as beside the orb
+tempRow.trend:SetPoint("RIGHT")
+tempRow.trend:Hide()
+local windRow = NewRow()
 
 local function FitRow(row)
 	local w = row.text:GetStringWidth()
 	if row.icon and row.icon:IsShown() then w = w + row.icon:GetWidth() + 1 end
+	if row.trend and row.trend:IsShown() then w = w + row.trend:GetWidth() + 2 end
 	row:SetWidth(max(1, w))
 end
 
@@ -632,6 +700,8 @@ local function LayoutReadout()
 	font:SetShadowOffset(1, -1)
 	font:SetShadowColor(0, 0, 0, 0.8)
 	tempRow.icon:SetSize(size + 4, size + 4)
+	local a = floor(size * 0.7 + 0.5)
+	tempRow.trend:SetSize(a, a)
 
 	local R = Minimap:GetWidth() / 2
 	local step = size + 2
@@ -659,47 +729,51 @@ end
 -- tavern and the temperature climbs degree by degree while the wind dies down.
 -- A change takes about COUNT_TIME seconds; small changes tick at a minimum pace.
 local COUNT_TIME = 3
-local MIN_RATE = { temp = 3, wind = 6, hum = 8, pres = 4 }   -- units per second
+local MIN_RATE = { temp = 3, wind = 6 }   -- units per second
 local shown, goal, current = {}, {}, nil
+
+-- The second line: the wind, or how you're sheltered from it.
+local function WindLine(w, v)
+	if v < 2 then
+		return w.heatLabel or (w.indoor and "Still air") or (w.heated and "By the hearth")
+			or (w.sheltered and "Sheltered") or "Calm"
+	end
+	return ("%s %s"):format(w.windDir, FormatWind(v))
+end
 
 local function Render()
 	local w = current
 	if not w then return end
 	local t = shown.temp
-	tempRow.text:SetText(FormatTemp(t))
-	tempRow.text:SetTextColor(TempColor(t))
-	-- the badge follows the counting value, keeping the wind-chill / humidity offset
-	local badge = MEDIA .. "temp_" .. TempBadge(w.feels + (t - w.temp))
+	local wind = WindLine(w, shown.wind)
+
+	-- the label beside the orb
 	orb.temp:SetText(ns.Degrees(t, db.fahrenheit))
 	orb.temp:SetTextColor(TempColor(t))
-	local width = orb.temp:GetStringWidth()
+	SetTrend(orb.trend, w.trend1h)
+	orb.sub:SetText(wind)
+	PlaceOrbLabel()
+
+	-- the readout on the minimap's edge (only while the orb is hidden)
+	tempRow.text:SetText(FormatTemp(t))
+	tempRow.text:SetTextColor(TempColor(t))
 	if db.tempIcon then
-		orb.icon:SetTexture(badge)
-		orb.icon:Show()
-		width = width + orb.icon:GetWidth() + 1
-	else
-		orb.icon:Hide()
-	end
-	orb.label:SetWidth(max(1, width))
-	if db.tempIcon then
-		tempRow.icon:SetTexture(badge)
+		-- the badge follows the counting value, keeping the wind-chill / humidity offset
+		tempRow.icon:SetTexture(MEDIA .. "temp_" .. TempBadge(w.feels + (t - w.temp)))
 		tempRow.icon:Show()
 	else
 		tempRow.icon:Hide()
 	end
-	local v = shown.wind
-	if v < 2 then
-		windRow.text:SetText(w.heatLabel or (w.indoor and "Still air") or (w.heated and "By the hearth")
-			or (w.sheltered and "Sheltered") or "Calm")
+	SetTrend(tempRow.trend, w.trend1h)
+	tempRow.text:ClearAllPoints()
+	if w.trend1h then
+		tempRow.text:SetPoint("RIGHT", tempRow.trend, "LEFT", -2, 0)
 	else
-		windRow.text:SetText(("%s %s"):format(w.windDir, FormatWind(v)))
+		tempRow.text:SetPoint("RIGHT")
 	end
-	humRow.text:SetText(floor(shown.hum + 0.5) .. "%")
-	presRow.text:SetText(("%d hPa"):format(floor(shown.pres + 0.5)))
-	for _, row in ipairs(rows) do
-		if row ~= tempRow then row.text:SetTextColor(0.9, 0.9, 0.9) end
-		FitRow(row)
-	end
+	windRow.text:SetText(wind)
+	windRow.text:SetTextColor(0.7, 0.7, 0.7)
+	for _, row in ipairs(rows) do FitRow(row) end
 end
 
 local counter = CreateFrame("Frame")
@@ -724,7 +798,7 @@ end)
 
 local function UpdateReadout(w)
 	current = w
-	goal.temp, goal.wind, goal.hum, goal.pres = w.temp, w.wind, w.humidity, w.pressure
+	goal.temp, goal.wind = w.temp, w.wind
 	if shown.temp == nil then
 		for k, v in pairs(goal) do shown[k] = v end     -- first reading: no count-up
 	else
@@ -748,6 +822,7 @@ local function Refresh()
 	if stockRing then stockRing:SetAlpha(0) end
 	UpdateOrb(w)
 	UpdateReadout(w)
+	PlaceOrbLabel(true)   -- also catches a resized screen, and a first layout that had no position yet
 	local owner = GameTooltip:GetOwner()
 	if owner and (owner == orb or (skinned and owner == skinned) or owner:GetParent() == readout) and GameTooltip:IsShown() then
 		ShowTooltip(owner, owner:GetParent() ~= readout and "ANCHOR_BOTTOMLEFT" or nil)
@@ -897,9 +972,10 @@ local function SafeRefresh()
 end
 
 local function ApplySettings()
+	readout:SetShown(db.style == "text" and not db.showOrb)   -- with no orb to label, the lines go on the edge
+	orb.label:SetShown(db.style ~= "off")
+	orb.sub:SetShown(db.style == "text")
 	PlaceOrb()
-	readout:SetShown(db.style == "text")
-	orb.label:SetShown(db.style == "orb")
 	LayoutReadout()
 	ApplyHidden()
 	SafeRefresh()
@@ -1020,13 +1096,13 @@ local HELP = {
 	"/imw c | f - Celsius / Fahrenheit",
 	"/imw kmh | mph - wind unit",
 	"/imw time realm | local - which clock drives day and night",
-	"/imw style text | orb | off - the readout beside the minimap, just the temperature beside the sky orb, or nothing but the orb (Shift-click the orb to switch)",
+	"/imw style text | orb | off - temperature and wind beside the sky orb, just the temperature, or nothing but the orb (Shift-click the orb to switch)",
 	"/imw readout - hide or show the readout",
 	"/imw orb - hide or show the sky orb",
-	"/imw icon - toggle the warm / cold badge next to the temperature",
-	"/imw arc high | middle | low - where the readout sits on the minimap edge",
-	"/imw gap <0-40> - distance between the readout and the minimap",
-	"/imw y <-60-60> - nudge the readout up (+) or down (-)",
+	"/imw icon - toggle the warm / cold badge next to the temperature (only when the orb is hidden)",
+	"/imw arc high | middle | low - where the readout sits on the minimap edge (only when the orb is hidden)",
+	"/imw gap <0-40> - distance between the readout and the minimap (only when the orb is hidden)",
+	"/imw y <-60-60> - nudge the readout up (+) or down (-) (only when the orb is hidden)",
 	"/imw font <8-18> - readout text size",
 	"/imw stock on | off - draw the sky on the stock day/night icon (on), or give the orb its own spot (off)",
 	"/imw fire | forge - you're standing by a fire or a forge; it's remembered, so next time it's automatic",
@@ -1145,7 +1221,7 @@ SlashCmdList.IMMERSEMEWEATHER = function(input)
 		SetStyle(arg ~= "" and arg or ns.NextStyle(db.style, true))
 		Print(db.style == "orb" and "Just the temperature, beside the sky orb."
 			or db.style == "off" and "The readout is hidden: hover the sky orb for the weather."
-			or "The readout is back beside the minimap.")
+			or (db.showOrb and "Temperature and wind, beside the sky orb." or "The readout is back beside the minimap."))
 		if db.style ~= "text" and not db.showOrb then Print("The sky orb is hidden: /imw orb shows it.") end
 		return
 	elseif cmd == "icon" then db.tempIcon = not db.tempIcon
