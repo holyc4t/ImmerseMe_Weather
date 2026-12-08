@@ -207,3 +207,34 @@ test("NextStyle: text, orb, off, around; stays on text while the orb is hidden",
 	eq(ns.NextStyle("text", false), "text")   -- nowhere to click back from orb / off
 	eq(ns.NextStyle("off", false), "text")
 end)
+
+test("TempTrend: ±1 °C over the hour marks it, less doesn't", function()
+	eq(ns.TempTrend(10, 11), "up")
+	eq(ns.TempTrend(10, 9), "down")
+	eq(ns.TempTrend(10, 10.99), nil)
+	eq(ns.TempTrend(10, 9.01), nil)
+end)
+
+test("TempTrend: °C threshold, independent of display unit", function()
+	-- 0.9 °C is 1.6 °F: still no mark
+	eq(ns.TempTrend(20, 20.9), nil)
+end)
+
+test("ShowSnowCap: snowy sky or frost outside, never in an indoor climate", function()
+	eq(ns.ShowSnowCap({ key = "snow", outside = 5, indoor = false }), true)
+	eq(ns.ShowSnowCap({ key = "flurries", outside = 5, indoor = false }), true)
+	eq(ns.ShowSnowCap({ key = "blizzard", outside = 5, indoor = false }), true)
+	eq(ns.ShowSnowCap({ key = "clear", outside = 0, indoor = false }), true)
+	eq(ns.ShowSnowCap({ key = "clear", outside = 0.1, indoor = false }), false)
+	eq(ns.ShowSnowCap({ key = "rain", outside = 3, indoor = false }), false)
+	eq(ns.ShowSnowCap({ key = "snow", outside = -5, indoor = true }), false)
+end)
+
+test("ShowSnowCap: sheltered by a fire, frost outside still shows the cap", function()
+	eq(ns.ShowSnowCap({ key = "clear", temp = 22, outside = -5, sheltered = true, indoor = false }), true)
+end)
+
+test("Outlook: third return is the temperature an hour ahead, same as Simulate", function()
+	local _, _, temp = ns.Outlook("Elwynn Forest", T0, 10, {}, 1)
+	near(temp, ns.Simulate("Elwynn Forest", T0 + 3600, 11, {}).temp, 1e-9)
+end)

@@ -254,7 +254,23 @@ function ns.Outlook(zone, t, hour, opts, hoursAhead)
 	for k, v in pairs(opts or {}) do ahead[k] = v end
 	ahead.weather = nil
 	local w = ns.Simulate(zone, t + hoursAhead * 3600, (hour + hoursAhead) % 24, ahead)
-	return w.label, w.phase
+	return w.label, w.phase, w.temp
+end
+
+-- Which way the temperature is heading over the next game hour (both in °C):
+-- "up" / "down" for a change of a degree or more, nil when it's holding.
+function ns.TempTrend(now, ahead)
+	local d = ahead - now
+	if d >= 1 then return "up" elseif d <= -1 then return "down" end
+	return nil
+end
+
+-- Snow settles on the sky orb when the sky it shows is snowing, or it's freezing out there.
+-- Sheltered, the orb still shows the sky outside, so the outside temperature decides.
+local SNOWY = { flurries = true, snow = true, blizzard = true }
+function ns.ShowSnowCap(w)
+	if w.indoor then return false end
+	return SNOWY[w.key] == true or (w.outside or w.temp) <= 0
 end
 
 -- A temperature as a bare number of degrees, for the sky orb ("10°"); the tooltip carries the unit.
