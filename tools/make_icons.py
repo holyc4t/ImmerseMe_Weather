@@ -18,7 +18,7 @@ Layers (128x128, drawn in this order by UI.lua):
 Addon-list icon (128x128): icon.tga, in the shared ImmerseMe frame
 Temperature badges (64x64):
   temp_freezing / cold / mild / warm / hot.tga
-Orb extras: orb_snowcap.tga (64x64, snow on the ring), trend_up / trend_down.tga (32x32, white)
+Trend marks: trend_up / trend_down.tga (32x32, white)
 """
 import math
 import os
@@ -562,27 +562,7 @@ def badge_snowflake():
     K = saved
 
 
-# ---------------------------------------------------------------- orb extras
-def orb_snowcap():
-    """Snow settled on the top of the orb's gold ring (64x64). UI.lua centres it on the
-    sky at 1.6x the sky's width, so the ring's outer edge is a circle of radius ~29."""
-    global K
-    saved, K = K, 1.0
-    c = Canvas(64)
-    puffs = [circle_sdf(32 + math.cos(math.radians(a)) * 25, 32 + math.sin(math.radians(a)) * 25, r)
-             for a, r in ((-150, 4.5), (-126, 6.0), (-101, 7.0), (-76, 6.5), (-53, 5.5), (-32, 4.0))]
-    drift_sdf, bb = union_sdf(*puffs)
-
-    def on_ring(grow):
-        # keep the sky inside visible: the drift sits on the ring, not over the sun / moon
-        return (lambda x, y: drift_sdf(x, y) <= grow and math.hypot(x - 32, y - 32) >= 22 - grow), \
-               (bb[0] - grow, bb[1] - grow, bb[2] + grow, bb[3] + grow)
-    c.fill(on_ring(1.2), (0.05, 0.08, 0.16), 0.55)
-    c.fill(on_ring(0.0), vgrad((0.98, 0.99, 1.0), (0.78, 0.86, 0.95), 4, 22))
-    c.save("orb_snowcap")
-    K = saved
-
-
+# ---------------------------------------------------------------- trend marks
 def trend_arrow(name, up):
     """A small white triangle (32x32); UI.lua tints it warm (rising) or cool (falling)."""
     global K
@@ -689,7 +669,6 @@ def main():
     thermometer("mild", 0.5, (0.40, 0.82, 0.40))
     thermometer("warm", 0.75, (1.0, 0.62, 0.15))
     thermometer("hot", 1.0, (0.92, 0.18, 0.10))
-    orb_snowcap()
     trend_arrow("trend_up", True)
     trend_arrow("trend_down", False)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))

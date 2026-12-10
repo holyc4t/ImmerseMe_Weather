@@ -281,14 +281,6 @@ function ns.HourTrend(zone, t, hour, opts)
 	return ns.TempTrend(now, ahead, later)
 end
 
--- Snow settles on the sky orb when the sky it shows is snowing, or it's freezing out there.
--- Sheltered, the orb still shows the sky outside, so the outside temperature decides.
-local SNOWY = { flurries = true, snow = true, blizzard = true }
-function ns.ShowSnowCap(w)
-	if w.indoor then return false end
-	return SNOWY[w.key] == true or (w.outside or w.temp) <= 0
-end
-
 -- A temperature as a bare number of degrees, for the sky orb ("10°"); the tooltip carries the unit.
 function ns.Degrees(c, fahrenheit)
 	if fahrenheit then c = c * 9 / 5 + 32 end

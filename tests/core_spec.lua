@@ -239,20 +239,6 @@ test("HourTrend: shows a mark only when the next two hours agree", function()
 	end
 end)
 
-test("ShowSnowCap: snowy sky or frost outside, never in an indoor climate", function()
-	eq(ns.ShowSnowCap({ key = "snow", outside = 5, indoor = false }), true)
-	eq(ns.ShowSnowCap({ key = "flurries", outside = 5, indoor = false }), true)
-	eq(ns.ShowSnowCap({ key = "blizzard", outside = 5, indoor = false }), true)
-	eq(ns.ShowSnowCap({ key = "clear", outside = 0, indoor = false }), true)
-	eq(ns.ShowSnowCap({ key = "clear", outside = 0.1, indoor = false }), false)
-	eq(ns.ShowSnowCap({ key = "rain", outside = 3, indoor = false }), false)
-	eq(ns.ShowSnowCap({ key = "snow", outside = -5, indoor = true }), false)
-end)
-
-test("ShowSnowCap: sheltered by a fire, frost outside still shows the cap", function()
-	eq(ns.ShowSnowCap({ key = "clear", temp = 22, outside = -5, sheltered = true, indoor = false }), true)
-end)
-
 test("Outlook: third return is the temperature an hour ahead, same as Simulate", function()
 	local _, _, temp = ns.Outlook("Elwynn Forest", T0, 10, {}, 1)
 	near(temp, ns.Simulate("Elwynn Forest", T0 + 3600, 11, {}).temp, 1e-9)

@@ -5,10 +5,10 @@
 Living weather on your minimap, for roleplayers in **World of Warcraft: Forever**.
 
 A small sky orb shows the time of day, the moon's phase and what the sky is doing: cloud, rain, fog,
-storms, snow, dust or ash; in snow or frost, snow settles on it. Off the minimap's lower left, a
-quiet three-line readout gives the temperature (with a ▲ / ▼ when it will keep rising or falling
-for the next two hours), then the wind, then humidity and air pressure. Your buffs come first: if
-enough of them reach that spot, the readout fades away until they clear.
+storms, snow, dust or ash. Off the minimap's lower left, a quiet three-line readout gives the
+temperature (with a ▲ / ▼ when it will keep rising or falling for the next two hours), then the
+wind, then humidity and air pressure. Your buffs come first: if enough of them reach that spot,
+the readout fades away until they clear.
 Hover either one for the full picture.
 
 ![The sky orb and readout on the minimap](docs/images/minimap.png)
