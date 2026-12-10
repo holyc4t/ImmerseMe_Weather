@@ -257,20 +257,28 @@ function ns.Outlook(zone, t, hour, opts, hoursAhead)
 	return w.label, w.phase, w.temp
 end
 
--- Which way the temperature is heading over the next game hour (both in °C):
--- "up" / "down" for a change of a degree or more, nil when it's holding.
-function ns.TempTrend(now, ahead)
+-- Which way the temperature is heading (all in °C): "up" / "down" for a change of a degree or more
+-- over the next game hour, nil when it's holding. With the hour after that (later), the move must
+-- carry on or hold: a climb that peaks and turns straight back is a wobble, not a trend.
+function ns.TempTrend(now, ahead, later)
 	local d = ahead - now
-	if d >= 1 then return "up" elseif d <= -1 then return "down" end
-	return nil
+	local trend = d >= 1 and "up" or d <= -1 and "down" or nil
+	if later and trend then
+		local next = later - ahead
+		if (trend == "up" and next < 0) or (trend == "down" and next > 0) then return nil end
+	end
+	return trend
 end
 
--- The trend over the next game hour for a zone. Both ends leave out what the game shows right
--- now: real rain or snow bends this moment's temperature, and would otherwise read as a trend.
+-- The trend over the next two game hours for a zone: a forecast from the shared model, so every
+-- player sees the same mark, a new zone shows its own at once, and /reload changes nothing. Both
+-- ends leave out what the game shows right now: real rain or snow bends this moment's
+-- temperature, and would otherwise read as a trend.
 function ns.HourTrend(zone, t, hour, opts)
 	local _, _, now = ns.Outlook(zone, t, hour, opts, 0)
 	local _, _, ahead = ns.Outlook(zone, t, hour, opts, 1)
-	return ns.TempTrend(now, ahead)
+	local _, _, later = ns.Outlook(zone, t, hour, opts, 2)
+	return ns.TempTrend(now, ahead, later)
 end
 
 -- Snow settles on the sky orb when the sky it shows is snowing, or it's freezing out there.

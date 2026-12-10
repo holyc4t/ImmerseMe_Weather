@@ -344,15 +344,45 @@ orb.trend:Hide()
 orb.label:SetScript("OnEnter", function() ShowTooltip(orb, "ANCHOR_BOTTOMLEFT") end)
 orb.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-local TREND_COLOR = { up = { 1, 0.6, 0.4 }, down = { 0.55, 0.75, 1 } }
+-- The mark's own colours, apart from the temperature's: muted amber rising, frost blue falling
+-- (a touch greener than the cold temperature blues, so a falling mark beside a freezing number
+-- still reads as a separate thing).
+local TREND_COLOR = { up = { 0.86, 0.66, 0.38 }, down = { 0.56, 0.82, 0.86 } }
+local TREND_FADE = 0.8      -- seconds for a mark to fade in or out
+
+local trendGoal = {}        -- texture -> the alpha it is fading to
+local trendFader = CreateFrame("Frame")
+trendFader:Hide()
+trendFader:SetScript("OnUpdate", function(self, elapsed)
+	local step = elapsed / TREND_FADE
+	for tex, goal in pairs(trendGoal) do
+		local a = tex:GetAlpha()
+		if math.abs(goal - a) <= step then
+			tex:SetAlpha(goal)
+			if goal == 0 then tex:Hide() end
+			trendGoal[tex] = nil
+		else
+			tex:SetAlpha(a + (goal > a and step or -step))
+		end
+	end
+	if not next(trendGoal) then self:Hide() end
+end)
+
+-- Shows the mark for a trend ("up" / "down" / nil). Only a change does anything, and it fades:
+-- a new mark (or a turn from rising to falling) fades in, a steady temperature fades it out.
 local function SetTrend(tex, trend)
+	if tex.trend == trend then return end
+	tex.trend = trend
 	if trend then
 		tex:SetTexture(MEDIA .. "trend_" .. trend)
 		tex:SetVertexColor(unpack(TREND_COLOR[trend]))
+		tex:SetAlpha(0)
 		tex:Show()
+		trendGoal[tex] = 1
 	else
-		tex:Hide()
+		trendGoal[tex] = 0
 	end
+	trendFader:Show()
 end
 
 -- Right of the orb, outside the minimap, level with the orb's centre and lifted a little (below
@@ -655,12 +685,23 @@ local function DefaultOrbPosition(frame)
 end
 
 ---------------------------------------------------------------------------
--- Compact readout hugging the minimap's left edge
+-- Compact readout off the minimap's lower left (about 8 o'clock)
 ---------------------------------------------------------------------------
-local font = CreateFont("ImmerseMeWeatherFont")              -- wind, humidity, pressure
+-- Three lines, each quieter than the one above: the temperature (with its thermometer and trend
+-- mark), the wind, then humidity and pressure. No backdrop: an outline and a soft shadow keep it
+-- legible over any frame or world behind it.
 local tempFont = CreateFont("ImmerseMeWeatherTempFont")      -- the temperature, a size up
-local TEMP_UP = 3           -- how many points bigger the temperature is than the other lines
-local LINE_GREY = 0.78      -- the other lines: pale, so the temperature leads
+local font = CreateFont("ImmerseMeWeatherFont")              -- the wind
+local smallFont = CreateFont("ImmerseMeWeatherSmallFont")    -- humidity and pressure, a size down
+local TEMP_UP = 3           -- how many points bigger the temperature is than the wind line
+local SMALL_DOWN = 1        -- how many points smaller the last line is than the wind line
+local LINE_GREY = { 0.80, 0.64 }    -- wind, then humidity and pressure: paler down the block
+-- How far out the lines' right edges sit, x the minimap's radius (plus db.gap). Between 195 and
+-- 235 degrees, Seasons' frame paintings reach 1.2-1.5 radii out (measured from its textures), and
+-- its season arc starts at 240 degrees: 1.4 radii plus the default 10 px gap clears both. Weather
+-- doesn't look for Seasons: it sits here whether Seasons is installed or not.
+local CLEAR_R = 1.4
+local LOW_ANGLE = math.rad(215)     -- "low": the block centred here, between 7 and 8 o'clock
 
 local readout = CreateFrame("Frame", "ImmerseMeWeatherReadout", Minimap)
 readout:SetAllPoints(Minimap)
@@ -669,11 +710,12 @@ readout:SetFrameLevel(Minimap:GetFrameLevel() + 9)
 readout:EnableMouse(false)    -- the minimap underneath stays clickable
 
 local rows = {}
-local function NewRow()
+local function NewRow(fontObject)
 	local row = CreateFrame("Frame", nil, readout)
 	row:EnableMouse(true)
 	row.text = row:CreateFontString(nil, "OVERLAY")
-	row.text:SetFontObject(font)
+	row.font = fontObject
+	row.text:SetFontObject(fontObject)
 	row.text:SetPoint("RIGHT")
 	row.text:SetJustifyH("RIGHT")
 	row:SetScript("OnEnter", function(self) ShowTooltip(self) end)
@@ -685,30 +727,36 @@ local function NewRow()
 	return row
 end
 
-local tempRow = NewRow()
-tempRow.icon = tempRow:CreateTexture(nil, "OVERLAY")
-tempRow.icon:SetPoint("RIGHT", tempRow.text, "LEFT", -1, 0)
+local tempRow = NewRow(tempFont)
+-- the trend mark has a slot of its own at the right end, kept even when the temperature holds,
+-- so the number never shifts as the mark comes and goes
 tempRow.trend = tempRow:CreateTexture(nil, "OVERLAY")   -- the same ▲ / ▼ as beside the orb
 tempRow.trend:SetPoint("RIGHT")
 tempRow.trend:Hide()
-tempRow.text:SetFontObject(tempFont)
-local windRow, humRow, presRow = NewRow(), NewRow(), NewRow()
+tempRow.text:ClearAllPoints()
+tempRow.text:SetPoint("RIGHT", tempRow.trend, "LEFT", -2, 0)
+tempRow.icon = tempRow:CreateTexture(nil, "OVERLAY")
+tempRow.icon:SetPoint("RIGHT", tempRow.text, "LEFT", -1, 0)
+local windRow = NewRow(font)
+local airRow = NewRow(smallFont)      -- humidity and pressure
+windRow.grey, airRow.grey = LINE_GREY[1], LINE_GREY[2]
 
 local function FitRow(row)
 	local w = row.text:GetStringWidth()
 	if row.icon and row.icon:IsShown() then w = w + row.icon:GetWidth() + 1 end
-	if row.trend and row.trend:IsShown() then w = w + row.trend:GetWidth() + 2 end
+	if row.trend then w = w + row.trend:GetWidth() + 2 end      -- the slot, shown or not
 	row:SetWidth(max(1, w))
 end
 
--- Places each line so its right edge follows the minimap's curve, like an inscription on the
--- ring: the temperature a size up on top, the other lines tighter under it.
+-- Places each line so its right edge follows a circle round the minimap, like an inscription
+-- outside the ring: the temperature a size up on top, the quieter lines tighter under it.
 local function LayoutReadout()
 	local size = db.fontSize
-	for _, f in ipairs({ { font, size }, { tempFont, size + TEMP_UP } }) do
-		f[1]:SetFont(STANDARD_TEXT_FONT, f[2], "OUTLINE")
-		f[1]:SetShadowOffset(1, -1)
-		f[1]:SetShadowColor(0, 0, 0, 0.8)
+	local sizes = { [tempFont] = size + TEMP_UP, [font] = size, [smallFont] = max(6, size - SMALL_DOWN) }
+	for f, pt in pairs(sizes) do
+		f:SetFont(STANDARD_TEXT_FONT, pt, "OUTLINE")
+		f:SetShadowOffset(1, -1)
+		f:SetShadowColor(0, 0, 0, 0.6)
 	end
 	tempRow.icon:SetSize(size + TEMP_UP + 4, size + TEMP_UP + 4)
 	local a = floor((size + TEMP_UP) * 0.7 + 0.5)
@@ -716,24 +764,25 @@ local function LayoutReadout()
 
 	local heights, total = {}, 0
 	for i, row in ipairs(rows) do
-		heights[i] = (row == tempRow) and (size + TEMP_UP + 3) or (size + 1)
+		heights[i] = (row == tempRow) and (size + TEMP_UP + 3) or (sizes[row.font] + 1)
 		total = total + heights[i]
 	end
 	local R = Minimap:GetWidth() / 2
+	local Rc = R * CLEAR_R + db.gap      -- the circle the right edges follow
 	local top     -- the top edge of the block
 	if db.arc == "high" then
 		top = R * 0.05 + total
 	elseif db.arc == "middle" then
 		top = total / 2
 	else
-		top = -R * 0.28 - 10
+		top = Rc * math.sin(LOW_ANGLE) + total / 2
 	end
 	top = top + db.yOffset
 	for i, row in ipairs(rows) do
 		local y = top - heights[i] / 2
 		top = top - heights[i]
-		local yy = min(R, math.abs(y))
-		local x = sqrt(R * R - yy * yy) + db.gap
+		local yy = min(Rc, math.abs(y))
+		local x = sqrt(Rc * Rc - yy * yy)
 		row:SetHeight(heights[i])
 		row:ClearAllPoints()
 		row:SetPoint("RIGHT", readout, "CENTER", -x, y)
@@ -768,7 +817,7 @@ local function Render()
 	SetTrend(orb.trend, w.trend1h)
 	PlaceOrbLabel()
 
-	-- the readout on the minimap's edge ("text" style)
+	-- the readout off the minimap's edge ("text" style)
 	tempRow.text:SetText(FormatTemp(t))
 	tempRow.text:SetTextColor(TempColor(t))
 	if db.tempIcon then
@@ -779,17 +828,10 @@ local function Render()
 		tempRow.icon:Hide()
 	end
 	SetTrend(tempRow.trend, w.trend1h)
-	tempRow.text:ClearAllPoints()
-	if w.trend1h then
-		tempRow.text:SetPoint("RIGHT", tempRow.trend, "LEFT", -2, 0)
-	else
-		tempRow.text:SetPoint("RIGHT")
-	end
 	windRow.text:SetText(WindLine(w, shown.wind))
-	humRow.text:SetText(floor(shown.hum + 0.5) .. "%")
-	presRow.text:SetText(("%d hPa"):format(floor(shown.pres + 0.5)))
+	airRow.text:SetText(("%d%% · %d hPa"):format(floor(shown.hum + 0.5), floor(shown.pres + 0.5)))
 	for _, row in ipairs(rows) do
-		if row ~= tempRow then row.text:SetTextColor(LINE_GREY, LINE_GREY, LINE_GREY) end
+		if row.grey then row.text:SetTextColor(row.grey, row.grey, row.grey) end
 		FitRow(row)
 	end
 end

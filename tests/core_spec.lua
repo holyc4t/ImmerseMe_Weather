@@ -220,6 +220,25 @@ test("TempTrend: °C threshold, independent of display unit", function()
 	eq(ns.TempTrend(20, 20.9), nil)
 end)
 
+test("TempTrend: a move that turns back the hour after isn't a trend", function()
+	eq(ns.TempTrend(10, 11, 11.5), "up")
+	eq(ns.TempTrend(10, 11, 11), "up")          -- holding after the climb still counts
+	eq(ns.TempTrend(10, 11, 10.8), nil)         -- peaks and turns: no arrow
+	eq(ns.TempTrend(10, 9, 8), "down")
+	eq(ns.TempTrend(10, 9, 9.2), nil)
+	eq(ns.TempTrend(10, 10.5, 12), nil)         -- the first hour still decides the size
+end)
+
+test("HourTrend: shows a mark only when the next two hours agree", function()
+	for k = 0, 47 do
+		local t, hour = T0 + k * 3600, k % 24
+		local _, _, now = ns.Outlook("Dun Morogh", t, hour, {}, 0)
+		local _, _, a1 = ns.Outlook("Dun Morogh", t, hour, {}, 1)
+		local _, _, a2 = ns.Outlook("Dun Morogh", t, hour, {}, 2)
+		eq(ns.HourTrend("Dun Morogh", t, hour, {}), ns.TempTrend(now, a1, a2), "hour " .. k)
+	end
+end)
+
 test("ShowSnowCap: snowy sky or frost outside, never in an indoor climate", function()
 	eq(ns.ShowSnowCap({ key = "snow", outside = 5, indoor = false }), true)
 	eq(ns.ShowSnowCap({ key = "flurries", outside = 5, indoor = false }), true)
@@ -249,5 +268,6 @@ test("HourTrend: the game's own weather doesn't fake a trend (both ends compared
 	end
 	local _, _, now = ns.Outlook("Dun Morogh", T0, 8, {}, 0)
 	local _, _, ahead = ns.Outlook("Dun Morogh", T0, 8, {}, 1)
-	eq(ns.HourTrend("Dun Morogh", T0, 8, {}), ns.TempTrend(now, ahead))
+	local _, _, later = ns.Outlook("Dun Morogh", T0, 8, {}, 2)
+	eq(ns.HourTrend("Dun Morogh", T0, 8, {}), ns.TempTrend(now, ahead, later))
 end)
