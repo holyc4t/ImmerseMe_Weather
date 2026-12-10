@@ -16,7 +16,7 @@ local DEFAULTS = {
 	useStock    = true,     -- draw the sky on the stock day/night icon instead of a separate orb
 	fontSize    = 11,
 	gap         = 10,       -- distance between the readout and the minimap edge
-	arc         = "low",    -- where the readout sits: low (under the lower left, clear of buffs) | middle | high (left edge)
+	arc         = "low",    -- where the readout sits off the minimap's left: low (8 o'clock) | middle | high
 	yOffset     = 0,        -- extra vertical nudge in pixels (negative = lower)
 	hide        = {},       -- names of stock frames to hide (see /imw hide)
 	spots       = {},       -- fires and forges this player has discovered
@@ -685,7 +685,7 @@ local function DefaultOrbPosition(frame)
 end
 
 ---------------------------------------------------------------------------
--- Compact readout under the minimap's lower left (about 7 o'clock)
+-- Compact readout off the minimap's lower left (about 8 o'clock)
 ---------------------------------------------------------------------------
 -- Three lines, each quieter than the one above: the temperature (with its thermometer and trend
 -- mark), the wind, then humidity and pressure. No backdrop: an outline and a soft shadow keep it
@@ -696,14 +696,14 @@ local smallFont = CreateFont("ImmerseMeWeatherSmallFont")    -- humidity and pre
 local TEMP_UP = 3           -- how many points bigger the temperature is than the wind line
 local SMALL_DOWN = 1        -- how many points smaller the last line is than the wind line
 local LINE_GREY = { 0.80, 0.64 }    -- wind, then humidity and pressure: paler down the block
--- "low" (the default): a straight right-aligned column under the minimap's lower left, in x the
--- minimap's radius from its centre. A full set of buffs and debuffs reaches down the whole left
--- side of the minimap, to about 1.14 radii below its centre, so the column starts under that and
--- never has to move. Its right edge stops LOW_X radii (plus db.gap) left of centre: the left end
--- of Seasons' year arc, whose first medallion's left edge sits at 0.80 radii. Weather doesn't
--- look for Seasons: it sits here whether Seasons is installed or not.
-local LOW_TOP, LOW_X = 1.25, 0.80
-local CLEAR_R = 1.4         -- "high" / "middle": the circle the right edges follow, past Seasons' frame
+-- How far out the lines' right edges sit, x the minimap's radius (plus db.gap). Between 195 and
+-- 235 degrees, Seasons' frame paintings reach 1.2-1.5 radii out (measured from its textures), and
+-- its season arc starts at 240 degrees: 1.4 radii plus the default 10 px gap clears both. Weather
+-- doesn't look for Seasons: it sits here whether Seasons is installed or not. Below this spot the
+-- objectives tracker starts; to its left, buffs and debuffs, which win when they reach it (see
+-- the aura watch below).
+local CLEAR_R = 1.4
+local LOW_ANGLE = math.rad(215)     -- "low": the block centred here, between 7 and 8 o'clock
 
 local readout = CreateFrame("Frame", "ImmerseMeWeatherReadout", Minimap)
 readout:SetAllPoints(Minimap)
@@ -743,6 +743,8 @@ local windRow = NewRow(font)
 local airRow = NewRow(smallFont)      -- humidity and pressure
 windRow.grey, airRow.grey = LINE_GREY[1], LINE_GREY[2]
 
+local CheckAuras     -- defined with the aura watch, after the layout
+
 local function FitRow(row)
 	local w = row.text:GetStringWidth()
 	if row.icon and row.icon:IsShown() then w = w + row.icon:GetWidth() + 1 end
@@ -750,9 +752,8 @@ local function FitRow(row)
 	row:SetWidth(max(1, w))
 end
 
--- Stacks the lines, right-aligned: the temperature a size up on top, the quieter lines tighter
--- under it. Low, they form a straight column; high or middle, their right edges follow a circle
--- round the minimap, like an inscription outside the ring.
+-- Places each line so its right edge follows a circle round the minimap, like an inscription
+-- outside the ring: the temperature a size up on top, the quieter lines tighter under it.
 local function LayoutReadout()
 	local size = db.fontSize
 	local sizes = { [tempFont] = size + TEMP_UP, [font] = size, [smallFont] = max(6, size - SMALL_DOWN) }
@@ -771,33 +772,102 @@ local function LayoutReadout()
 		total = total + heights[i]
 	end
 	local R = Minimap:GetWidth() / 2
-	local Rc = R * CLEAR_R + db.gap      -- the circle the right edges follow ("high" / "middle")
-	local low = db.arc ~= "high" and db.arc ~= "middle"
+	local Rc = R * CLEAR_R + db.gap      -- the circle the right edges follow
 	local top     -- the top edge of the block
 	if db.arc == "high" then
 		top = R * 0.05 + total
 	elseif db.arc == "middle" then
 		top = total / 2
 	else
-		top = -R * LOW_TOP
+		top = Rc * math.sin(LOW_ANGLE) + total / 2
 	end
 	top = top + db.yOffset
 	for i, row in ipairs(rows) do
 		local y = top - heights[i] / 2
 		top = top - heights[i]
-		local x
-		if low then
-			x = R * LOW_X + db.gap
-		else
-			local yy = min(Rc, math.abs(y))
-			x = sqrt(Rc * Rc - yy * yy)
-		end
+		local yy = min(Rc, math.abs(y))
+		local x = sqrt(Rc * Rc - yy * yy)
 		row:SetHeight(heights[i])
 		row:ClearAllPoints()
 		row:SetPoint("RIGHT", readout, "CENTER", -x, y)
 		FitRow(row)
 	end
+	if CheckAuras then C_Timer.After(0, CheckAuras) end
 end
+
+-- Buffs and debuffs win: a full set of them reaches down the minimap's left side, over the
+-- readout's spot. When any aura icon overlaps a line, the readout fades out and lets the mouse
+-- through (right-click still cancels a buff); when they clear, it fades back. It never moves.
+-- Checked on aura changes and layout, not every frame.
+local AURA_BUTTONS = {}
+for i = 1, 40 do AURA_BUTTONS[#AURA_BUTTONS + 1] = "BuffButton" .. i end
+for i = 1, 16 do AURA_BUTTONS[#AURA_BUTTONS + 1] = "DebuffButton" .. i end
+for i = 1, 3 do AURA_BUTTONS[#AURA_BUTTONS + 1] = "TempEnchant" .. i end
+local AURA_MARGIN = 4       -- screen pixels kept between an aura icon and the text
+local YIELD_FADE = 0.4      -- seconds to fade out of the way, or back
+
+-- A region's box in screen pixels, so frames under different scales compare.
+local function ScreenBox(f)
+	local l, b, w, h = f:GetRect()
+	if not l then return nil end
+	local s = f:GetEffectiveScale()
+	return l * s, b * s, (l + w) * s, (b + h) * s
+end
+
+local function AurasOverReadout()
+	for _, row in ipairs(rows) do
+		local l, b, r, t = ScreenBox(row)
+		if l then
+			-- the row is sized to its text; the thermometer hangs off its left edge
+			if row.icon and row.icon:IsShown() then l = l - row.icon:GetWidth() * row:GetEffectiveScale() end
+			for _, name in ipairs(AURA_BUTTONS) do
+				local f = _G[name]
+				if f and f:IsVisible() then
+					local al, ab, ar, at = ScreenBox(f)
+					if al and al < r + AURA_MARGIN and ar > l - AURA_MARGIN
+						and ab < t + AURA_MARGIN and at > b - AURA_MARGIN then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local yieldGoal = 1
+local yieldFader = CreateFrame("Frame")
+yieldFader:Hide()
+yieldFader:SetScript("OnUpdate", function(self, elapsed)
+	local a, step = readout:GetAlpha(), elapsed / YIELD_FADE
+	if math.abs(yieldGoal - a) <= step then
+		readout:SetAlpha(yieldGoal)
+		self:Hide()
+	else
+		readout:SetAlpha(a + (yieldGoal > a and step or -step))
+	end
+end)
+
+function CheckAuras()
+	local yield = readout:IsShown() and AurasOverReadout()
+	local goal = yield and 0 or 1
+	for _, row in ipairs(rows) do row:EnableMouse(not yield) end
+	if goal ~= yieldGoal then
+		yieldGoal = goal
+		yieldFader:Show()
+	end
+end
+
+-- Blizzard lays the icons out on the same aura event: look once they've moved.
+local auraWatch = CreateFrame("Frame")
+if auraWatch.RegisterUnitEvent then
+	auraWatch:RegisterUnitEvent("UNIT_AURA", "player")
+else
+	auraWatch:RegisterEvent("UNIT_AURA")
+end
+auraWatch:SetScript("OnEvent", function(_, _, unit)
+	if unit == "player" then C_Timer.After(0, CheckAuras) end
+end)
 
 -- The readout counts toward new values instead of jumping: step into a
 -- tavern and the temperature climbs degree by degree while the wind dies down.
@@ -891,6 +961,7 @@ local function Refresh()
 	if stockRing then stockRing:SetAlpha(0) end
 	UpdateOrb(w)
 	UpdateReadout(w)
+	CheckAuras()     -- auras that run out don't always say so at once; the text's width changes too
 	local owner = GameTooltip:GetOwner()
 	if owner and (owner == orb or (skinned and owner == skinned) or owner:GetParent() == readout) and GameTooltip:IsShown() then
 		ShowTooltip(owner, owner:GetParent() ~= readout and "ANCHOR_BOTTOMLEFT" or nil)
@@ -1167,7 +1238,7 @@ local HELP = {
 	"/imw readout - hide or show the readout",
 	"/imw orb - hide or show the sky orb",
 	"/imw icon - toggle the warm / cold badge next to the temperature",
-	"/imw arc low | middle | high - where the readout sits: under the minimap's lower left (clear of buffs), or on its left edge",
+	"/imw arc low | middle | high - where the readout sits off the minimap's left edge (it fades out while buffs or debuffs cover it)",
 	"/imw gap <0-40> - distance between the readout and the minimap",
 	"/imw y <-60-60> - nudge the readout up (+) or down (-)",
 	"/imw font <8-18> - readout text size",
