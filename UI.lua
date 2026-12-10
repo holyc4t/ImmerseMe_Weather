@@ -16,7 +16,7 @@ local DEFAULTS = {
 	useStock    = true,     -- draw the sky on the stock day/night icon instead of a separate orb
 	fontSize    = 11,
 	gap         = 10,       -- distance between the readout and the minimap edge
-	arc         = "low",    -- where the readout sits on the minimap's left edge: high | middle | low
+	arc         = "low",    -- where the readout sits: low (under the lower left, clear of buffs) | middle | high (left edge)
 	yOffset     = 0,        -- extra vertical nudge in pixels (negative = lower)
 	hide        = {},       -- names of stock frames to hide (see /imw hide)
 	spots       = {},       -- fires and forges this player has discovered
@@ -685,7 +685,7 @@ local function DefaultOrbPosition(frame)
 end
 
 ---------------------------------------------------------------------------
--- Compact readout off the minimap's lower left (about 8 o'clock)
+-- Compact readout under the minimap's lower left (about 7 o'clock)
 ---------------------------------------------------------------------------
 -- Three lines, each quieter than the one above: the temperature (with its thermometer and trend
 -- mark), the wind, then humidity and pressure. No backdrop: an outline and a soft shadow keep it
@@ -696,12 +696,14 @@ local smallFont = CreateFont("ImmerseMeWeatherSmallFont")    -- humidity and pre
 local TEMP_UP = 3           -- how many points bigger the temperature is than the wind line
 local SMALL_DOWN = 1        -- how many points smaller the last line is than the wind line
 local LINE_GREY = { 0.80, 0.64 }    -- wind, then humidity and pressure: paler down the block
--- How far out the lines' right edges sit, x the minimap's radius (plus db.gap). Between 195 and
--- 235 degrees, Seasons' frame paintings reach 1.2-1.5 radii out (measured from its textures), and
--- its season arc starts at 240 degrees: 1.4 radii plus the default 10 px gap clears both. Weather
--- doesn't look for Seasons: it sits here whether Seasons is installed or not.
-local CLEAR_R = 1.4
-local LOW_ANGLE = math.rad(215)     -- "low": the block centred here, between 7 and 8 o'clock
+-- "low" (the default): a straight right-aligned column under the minimap's lower left, in x the
+-- minimap's radius from its centre. A full set of buffs and debuffs reaches down the whole left
+-- side of the minimap, to about 1.14 radii below its centre, so the column starts under that and
+-- never has to move. Its right edge stops LOW_X radii (plus db.gap) left of centre: the left end
+-- of Seasons' year arc, whose first medallion's left edge sits at 0.80 radii. Weather doesn't
+-- look for Seasons: it sits here whether Seasons is installed or not.
+local LOW_TOP, LOW_X = 1.25, 0.80
+local CLEAR_R = 1.4         -- "high" / "middle": the circle the right edges follow, past Seasons' frame
 
 local readout = CreateFrame("Frame", "ImmerseMeWeatherReadout", Minimap)
 readout:SetAllPoints(Minimap)
@@ -748,8 +750,9 @@ local function FitRow(row)
 	row:SetWidth(max(1, w))
 end
 
--- Places each line so its right edge follows a circle round the minimap, like an inscription
--- outside the ring: the temperature a size up on top, the quieter lines tighter under it.
+-- Stacks the lines, right-aligned: the temperature a size up on top, the quieter lines tighter
+-- under it. Low, they form a straight column; high or middle, their right edges follow a circle
+-- round the minimap, like an inscription outside the ring.
 local function LayoutReadout()
 	local size = db.fontSize
 	local sizes = { [tempFont] = size + TEMP_UP, [font] = size, [smallFont] = max(6, size - SMALL_DOWN) }
@@ -768,21 +771,27 @@ local function LayoutReadout()
 		total = total + heights[i]
 	end
 	local R = Minimap:GetWidth() / 2
-	local Rc = R * CLEAR_R + db.gap      -- the circle the right edges follow
+	local Rc = R * CLEAR_R + db.gap      -- the circle the right edges follow ("high" / "middle")
+	local low = db.arc ~= "high" and db.arc ~= "middle"
 	local top     -- the top edge of the block
 	if db.arc == "high" then
 		top = R * 0.05 + total
 	elseif db.arc == "middle" then
 		top = total / 2
 	else
-		top = Rc * math.sin(LOW_ANGLE) + total / 2
+		top = -R * LOW_TOP
 	end
 	top = top + db.yOffset
 	for i, row in ipairs(rows) do
 		local y = top - heights[i] / 2
 		top = top - heights[i]
-		local yy = min(Rc, math.abs(y))
-		local x = sqrt(Rc * Rc - yy * yy)
+		local x
+		if low then
+			x = R * LOW_X + db.gap
+		else
+			local yy = min(Rc, math.abs(y))
+			x = sqrt(Rc * Rc - yy * yy)
+		end
 		row:SetHeight(heights[i])
 		row:ClearAllPoints()
 		row:SetPoint("RIGHT", readout, "CENTER", -x, y)
@@ -1158,7 +1167,7 @@ local HELP = {
 	"/imw readout - hide or show the readout",
 	"/imw orb - hide or show the sky orb",
 	"/imw icon - toggle the warm / cold badge next to the temperature",
-	"/imw arc high | middle | low - where the readout sits on the minimap edge",
+	"/imw arc low | middle | high - where the readout sits: under the minimap's lower left (clear of buffs), or on its left edge",
 	"/imw gap <0-40> - distance between the readout and the minimap",
 	"/imw y <-60-60> - nudge the readout up (+) or down (-)",
 	"/imw font <8-18> - readout text size",
